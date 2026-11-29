@@ -1,6 +1,8 @@
 // MOTOR DE ÁUDIO WEB AUDIO API DO REI RUN — PADRÃO COMERCIAL iGAMING
 // Ritmo Autêntico de Kuduro / Afro-House / Kizomba & Efeitos Urbanos de Luanda
 
+export type CheerClipId = 'roar' | 'clap' | 'horn' | 'vuvuzela' | 'anthem';
+
 class SoundEngine {
   private ctx: AudioContext | null = null;
   public enabled: boolean = true;
@@ -1348,6 +1350,205 @@ class SoundEngine {
     }
 
     this.bgmStep++;
+  }
+
+  // Clipes curtos de claque e euforia para o RaceSoundboard (acionados por saltos/deslizes perfeitos)
+  public playCheerClip(clipId: CheerClipId, gainScale: number = 1) {
+    if (!this.enabled || this.volume <= 0) return;
+    this.initContext();
+    if (!this.ctx) return;
+
+    const ctx = this.ctx;
+    const runClip = () => {
+      const now = ctx.currentTime;
+      const vol = Math.max(0.05, Math.min(1, this.volume * gainScale));
+
+      if (clipId === 'roar') {
+        // 1. Rugido explosivo da arquibancada (formante vocal ascendente + acorde curto)
+        try {
+          const dur = 0.52;
+          const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
+          const buf = ctx.createBuffer(2, len, ctx.sampleRate);
+          for (let ch = 0; ch < 2; ch++) {
+            const d = buf.getChannelData(ch);
+            for (let i = 0; i < len; i++) {
+              const t = i / len;
+              const env = Math.sin(Math.min(1, t * 4.5) * (Math.PI / 2)) * Math.pow(1 - t, 1.35);
+              d[i] = (Math.random() * 2 - 1) * env;
+            }
+          }
+          const src = ctx.createBufferSource();
+          src.buffer = buf;
+
+          const bp = ctx.createBiquadFilter();
+          bp.type = 'bandpass';
+          bp.frequency.setValueAtTime(520, now);
+          bp.frequency.exponentialRampToValueAtTime(1480, now + 0.18);
+          bp.frequency.exponentialRampToValueAtTime(760, now + dur);
+          bp.Q.setValueAtTime(1.2, now);
+
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.28 * vol, now);
+          g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+          src.connect(bp);
+          bp.connect(g);
+          g.connect(ctx.destination);
+          src.start(now);
+          src.stop(now + dur);
+        } catch {
+          // Fallback silencioso
+        }
+        [523.25, 659.25].forEach((freq, i) => {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq * 0.92, now);
+          osc.frequency.exponentialRampToValueAtTime(freq * 1.06, now + 0.16);
+          g.gain.setValueAtTime((i === 0 ? 0.12 : 0.09) * vol, now);
+          g.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+          osc.connect(g);
+          g.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.36);
+        });
+        return;
+      }
+
+      if (clipId === 'clap') {
+        // 2. Sequência rápida de palmas de estádio (5 transientes estéreo rítmicos)
+        try {
+          const clapDur = 0.04;
+          const len = Math.max(1, Math.floor(ctx.sampleRate * clapDur));
+          const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+          const data = buf.getChannelData(0);
+          for (let i = 0; i < len; i++) {
+            const tap1 = Math.exp(-i / (ctx.sampleRate * 0.005));
+            const tap2 =
+              i > ctx.sampleRate * 0.009
+                ? 0.5 * Math.exp(-(i - ctx.sampleRate * 0.009) / (ctx.sampleRate * 0.007))
+                : 0;
+            data[i] = (Math.random() * 2 - 1) * (tap1 + tap2);
+          }
+          const offsets = [0, 0.065, 0.13, 0.21, 0.28];
+          offsets.forEach((off, idx) => {
+            const t0 = now + off;
+            const src = ctx.createBufferSource();
+            src.buffer = buf;
+            const bp = ctx.createBiquadFilter();
+            bp.type = 'bandpass';
+            bp.frequency.setValueAtTime(1350 + (idx % 3) * 320, t0);
+            bp.Q.setValueAtTime(1.5, t0);
+            const g = ctx.createGain();
+            g.gain.setValueAtTime((idx === offsets.length - 1 ? 0.26 : 0.2) * vol, t0);
+            g.gain.exponentialRampToValueAtTime(0.001, t0 + clapDur);
+            src.connect(bp);
+            bp.connect(g);
+            if (typeof ctx.createStereoPanner === 'function') {
+              const pan = ctx.createStereoPanner();
+              pan.pan.setValueAtTime(idx % 2 === 0 ? -0.45 : 0.45, t0);
+              g.connect(pan);
+              pan.connect(ctx.destination);
+            } else {
+              g.connect(ctx.destination);
+            }
+            src.start(t0);
+            src.stop(t0 + clapDur);
+          });
+        } catch {
+          // Fallback silencioso
+        }
+        return;
+      }
+
+      if (clipId === 'horn') {
+        // 3. Buzina dupla de arena competitiva (Airhorn staccato + clímax)
+        const hits = [
+          { start: 0, dur: 0.11 },
+          { start: 0.14, dur: 0.34 },
+        ];
+        hits.forEach((hit) => {
+          const t0 = now + hit.start;
+          [587.33, 739.99, 880].forEach((freq, idx) => {
+            const osc = ctx.createOscillator();
+            const lp = ctx.createBiquadFilter();
+            const g = ctx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(freq, t0);
+            osc.detune.setValueAtTime((idx - 1) * 9, t0);
+            lp.type = 'lowpass';
+            lp.frequency.setValueAtTime(2600, t0);
+            lp.frequency.exponentialRampToValueAtTime(1700, t0 + hit.dur);
+            g.gain.setValueAtTime(0.001, t0);
+            g.gain.linearRampToValueAtTime(0.1 * vol, t0 + 0.015);
+            g.gain.exponentialRampToValueAtTime(0.001, t0 + hit.dur);
+            osc.connect(lp);
+            lp.connect(g);
+            g.connect(ctx.destination);
+            osc.start(t0);
+            osc.stop(t0 + hit.dur + 0.02);
+          });
+        });
+        return;
+      }
+
+      if (clipId === 'vuvuzela') {
+        // 4. Vuvuzela / Metais de Luanda (rajada vibrante quente)
+        const dur = 0.44;
+        [233.08, 466.16].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const bp = ctx.createBiquadFilter();
+          const g = ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(freq * 0.97, now);
+          osc.frequency.exponentialRampToValueAtTime(freq * 1.03, now + 0.12);
+          osc.frequency.setValueAtTime(freq, now + dur * 0.75);
+          bp.type = 'bandpass';
+          bp.frequency.setValueAtTime(idx === 0 ? 780 : 1480, now);
+          bp.Q.setValueAtTime(2.2, now);
+          g.gain.setValueAtTime(0.001, now);
+          g.gain.linearRampToValueAtTime((idx === 0 ? 0.2 : 0.12) * vol, now + 0.03);
+          g.gain.setValueAtTime((idx === 0 ? 0.17 : 0.1) * vol, now + dur * 0.65);
+          g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+          osc.connect(bp);
+          bp.connect(g);
+          g.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + dur + 0.02);
+        });
+        return;
+      }
+
+      // 5. 'anthem' — Coro triunfal rápido de 3 notas ascendentes ("Olé! / Rei!")
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((freq, idx) => {
+        const t0 = now + idx * 0.075;
+        const dur = idx === notes.length - 1 ? 0.28 : 0.14;
+        const osc = ctx.createOscillator();
+        const shimmer = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, t0);
+        shimmer.type = 'sine';
+        shimmer.frequency.setValueAtTime(freq * 1.5, t0);
+        g.gain.setValueAtTime(0.001, t0);
+        g.gain.linearRampToValueAtTime((idx === notes.length - 1 ? 0.18 : 0.13) * vol, t0 + 0.014);
+        g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+        osc.connect(g);
+        shimmer.connect(g);
+        g.connect(ctx.destination);
+        osc.start(t0);
+        shimmer.start(t0);
+        osc.stop(t0 + dur + 0.02);
+        shimmer.stop(t0 + dur + 0.02);
+      });
+    };
+
+    if (ctx.state === 'suspended') {
+      ctx.resume().then(runClip).catch(() => {});
+    } else {
+      runClip();
+    }
   }
 
   // Inicia a música de fundo

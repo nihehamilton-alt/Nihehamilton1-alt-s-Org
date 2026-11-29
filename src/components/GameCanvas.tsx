@@ -70,6 +70,7 @@ interface GameCanvasProps {
   timeMode: TimeMode;
   onFinish: (finalCompetitors: Competitor[], performance?: RacePerformanceMetrics) => void;
   onCoinCollected: (points: number) => void;
+  onSuccessfulManeuver?: (maneuver: 'jump' | 'slide', obstacleId: string) => void;
   onTimeUpdate: (seconds: number) => void;
   onCompetitorsProgress?: (updated: Competitor[]) => void;
   onRankUpdate?: (rank: number) => void;
@@ -127,6 +128,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   timeMode,
   onFinish,
   onCoinCollected,
+  onSuccessfulManeuver,
   onTimeUpdate,
   onCompetitorsProgress,
   onRankUpdate,
@@ -160,6 +162,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   // Refs estáveis para callbacks (evita reiniciar o loop 60 FPS a cada atualização de timer do App)
   const onFinishRef = useRef(onFinish);
   const onCoinCollectedRef = useRef(onCoinCollected);
+  const onSuccessfulManeuverRef = useRef(onSuccessfulManeuver);
   const onTimeUpdateRef = useRef(onTimeUpdate);
   const onCompetitorsProgressRef = useRef(onCompetitorsProgress);
   const onRankUpdateRef = useRef(onRankUpdate);
@@ -181,6 +184,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
 
   onFinishRef.current = onFinish;
   onCoinCollectedRef.current = onCoinCollected;
+  onSuccessfulManeuverRef.current = onSuccessfulManeuver;
   onTimeUpdateRef.current = onTimeUpdate;
   onCompetitorsProgressRef.current = onCompetitorsProgress;
   onRankUpdateRef.current = onRankUpdate;
@@ -988,7 +992,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
         const nowPerf = performance.now();
         if (!s.raceStartTime) {
           if (syncedRaceStartAtRef.current) {
-            const maxOffsetMs = spectatingNow ? TOTAL_GAME_TIME_SECONDS * 1000 : 2000;
+            const maxOffsetMs = TOTAL_GAME_TIME_SECONDS * 1000;
             const elapsedSinceStart = Math.max(
               0,
               Math.min(maxOffsetMs, Date.now() - syncedRaceStartAtRef.current)
@@ -1247,27 +1251,15 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
             // Jogador humano real controlado remotamente em tempo real — nunca usa IA ou movimentos inventados
             const snap = remoteMap?.get(comp.id);
             if (snap) {
-              const rawAgeMs = Math.max(0, Date.now() - (snap.updatedAt || Date.now()));
-              const ageSec = rawAgeMs < 350 ? Math.min(0.08, rawAgeMs / 1000) : 0;
-              const expectedPace =
-                (snap.stumbling
-                  ? baseWaveSpeed * 0.65 * 1.5
-                  : snap.action === 'dashing'
-                  ? baseWaveSpeed * 1.55 * 1.5
-                  : baseWaveSpeed * 1.5) * nextWeather.speedMultiplier;
-              const projectedDist =
-                snap.finished || ageSec <= 0
-                  ? snap.progressDistance
-                  : snap.progressDistance + ageSec * expectedPace;
-              const distGap = projectedDist - comp.progressDistance;
-              if (Math.abs(distGap) > 35 || ageSec <= 0) {
-                comp.progressDistance = projectedDist;
+              const targetDist = Math.max(0, snap.progressDistance);
+              const distGap = targetDist - comp.progressDistance;
+              if (Math.abs(distGap) > 35 || Math.abs(distGap) < 0.01) {
+                comp.progressDistance = targetDist;
               } else {
-                const distLerp = 1 - Math.exp(-22 * dt);
-                comp.progressDistance = Math.max(
-                  0,
-                  comp.progressDistance + distGap * distLerp
-                );
+                const distLerp = 1 - Math.exp(-24 * dt);
+                const nextDist = comp.progressDistance + distGap * distLerp;
+                comp.progressDistance =
+                  distGap >= 0 ? Math.min(targetDist, nextDist) : Math.max(targetDist, nextDist);
               }
               comp.targetLane = clampLaneIndex(snap.targetLane ?? snap.lane);
               const snapTargetX =
@@ -1275,7 +1267,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                   ? Math.max(TRACK_MIN_CENTER_X, Math.min(TRACK_MAX_CENTER_X, snap.laneX))
                   : LANE_CENTERS[comp.targetLane];
               const currX = Number.isFinite(comp.laneX) ? comp.laneX : snapTargetX;
-              const xLerp = 1 - Math.exp(-14 * dt);
+              const xLerp = 1 - Math.exp(-16 * dt);
               if (Math.abs(snapTargetX - currX) < 0.75) {
                 comp.laneX = snapTargetX;
                 comp.lane = clampLaneIndex(snap.lane);
@@ -1306,7 +1298,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                 }
               }
             } else {
-              // Sem telemetria recebida ainda: mantém posição exata na faixa sem inventar movimentos
+              // Sem telemetria real recebida ainda: mantém posição inicial alinhada sem inventar corrida/movimento
+              comp.progressDistance = 0;
               comp.lane = clampLaneIndex(comp.lane);
               comp.targetLane = clampLaneIndex(comp.targetLane ?? comp.lane);
               comp.laneX = LANE_CENTERS[comp.targetLane];
@@ -1628,7 +1621,6 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                   }
                 }
               }
-              sounds.playCoronationFanfare();
               onFinishRef.current(s.competitorsList, buildPerformanceSnapshot());
             } else {
               onFinishRef.current(s.competitorsList);
@@ -1785,6 +1777,12 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                 perf.jumpableFaced += 1;
                 perf.jumpableCleared += 1;
               }
+            }
+            if (
+              !spectatingNow &&
+              (res.evasionType === 'jump' || res.evasionType === 'slide')
+            ) {
+              onSuccessfulManeuverRef.current?.(res.evasionType, obs.obstacleId);
             }
           } else if (!obs.passed && obs.y > PLAYER_BASE_Y + PLAYER_HEIGHT * 0.85) {
             obs.passed = true;
@@ -3230,9 +3228,10 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           {status === 'completed' && (
             <motion.div
               key="completed-overlay"
-              initial={{ opacity: 0, scale: 0.88 }}
+              initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0 }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
               className="absolute inset-0 z-20 flex flex-col items-center justify-center p-6 bg-amber-950/92 text-center"
             >
               <span className="text-6xl mb-2">👑</span>

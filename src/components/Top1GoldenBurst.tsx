@@ -60,7 +60,7 @@ export const Top1GoldenBurst: React.FC<Top1GoldenBurstProps> = ({
   variant = 'overlay',
 }) => {
   const particles = useMemo<GoldenConfettiParticle[]>(() => {
-    const count = variant === 'pedestal' ? 22 : 36;
+    const count = variant === 'pedestal' ? 10 : 18;
     const spreadScale = variant === 'pedestal' ? 0.55 : 1;
 
     return Array.from({ length: count }).map((_, i) => {
@@ -80,76 +80,48 @@ export const Top1GoldenBurst: React.FC<Top1GoldenBurstProps> = ({
       ];
       const kind = kinds[i % kinds.length];
 
-      // Ângulo radial apontado para cima e para os lados formando leque de explosão
       const angle = -Math.PI * (0.12 + r2 * 0.76);
-      const power = (140 + r3 * 220) * spreadScale;
+      const power = (130 + r3 * 200) * spreadScale;
       const vx = Math.cos(angle) * power;
       const vy = Math.sin(angle) * power;
-
-      // Segunda onda ligeiramente atrasada para sensação de cascata real
-      const waveDelay = i >= count * 0.65 ? 0.28 + r4 * 0.22 : r4 * 0.14;
+      const waveDelay = i >= count * 0.65 ? 0.22 + r4 * 0.16 : r4 * 0.1;
 
       return {
         id: i,
         kind,
         color: palette.color,
         glow: palette.glow,
-        startX: (r5 - 0.5) * 28,
+        startX: (r5 - 0.5) * 24,
         midX: vx * 0.72,
-        endX: vx * 1.18 + (r1 - 0.5) * 45,
+        endX: vx * 1.15 + (r1 - 0.5) * 35,
         peakY: vy * 0.85,
-        endY: vy * 0.15 + (140 + r3 * 160) * spreadScale,
-        width: kind === 'ribbon' ? 6 + r1 * 5 : kind === 'foil' ? 8 + r2 * 5 : 12 + r3 * 8,
-        height: kind === 'ribbon' ? 14 + r2 * 8 : kind === 'foil' ? 8 + r1 * 5 : 12 + r3 * 8,
-        rotateZ: (r2 - 0.5) * 900,
-        rotateY: 360 + r3 * 720,
-        rotateX: 180 + r4 * 540,
+        endY: vy * 0.15 + (120 + r3 * 130) * spreadScale,
+        width: kind === 'ribbon' ? 6 + r1 * 4 : kind === 'foil' ? 7 + r2 * 4 : 11 + r3 * 6,
+        height: kind === 'ribbon' ? 13 + r2 * 7 : kind === 'foil' ? 7 + r1 * 4 : 11 + r3 * 6,
+        rotateZ: (r2 - 0.5) * 540,
+        rotateY: 0,
+        rotateX: 0,
         delay: waveDelay,
-        duration: 1.7 + r5 * 0.9,
+        duration: 1.45 + r5 * 0.65,
       };
     });
   }, [burstKey, variant]);
-
-  const glints = useMemo<AmbientGlint[]>(() => {
-    const count = variant === 'pedestal' ? 6 : 8;
-    return Array.from({ length: count }).map((_, i) => ({
-      id: i,
-      left: `${10 + seeded(i + 501) * 80}%`,
-      top: `${8 + seeded(i + 607) * 76}%`,
-      size: 12 + seeded(i + 709) * 12,
-      delay: seeded(i + 811) * 1.8,
-      duration: 1.4 + seeded(i + 919) * 1.2,
-    }));
-  }, [variant]);
 
   return (
     <div
       aria-hidden="true"
       className="absolute inset-0 pointer-events-none overflow-hidden z-20"
     >
-      {/* Clarão dourado central no momento da explosão */}
       <motion.div
         key={`flash-${burstKey}-${variant}`}
-        initial={{ opacity: 0.9, scale: 0.2 }}
-        animate={{ opacity: [0.9, 0.45, 0], scale: [0.2, 1.4, 2.1] }}
-        transition={{ duration: 0.85, type: 'tween', ease: 'easeOut' }}
-        className={`absolute left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,rgba(254,240,138,0.75)_0%,rgba(245,158,11,0.35)_45%,transparent_72%)] ${
-          variant === 'pedestal' ? 'top-1/3 w-44 h-44' : 'top-[42%] w-72 h-72'
+        initial={{ opacity: 0.75, scale: 0.25 }}
+        animate={{ opacity: [0.75, 0.35, 0], scale: [0.25, 1.35, 1.9] }}
+        transition={{ duration: 0.7, type: 'tween', ease: 'easeOut' }}
+        className={`absolute left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,rgba(254,240,138,0.65)_0%,rgba(245,158,11,0.28)_45%,transparent_72%)] ${
+          variant === 'pedestal' ? 'top-1/3 w-40 h-40' : 'top-[42%] w-64 h-64'
         }`}
       />
 
-      {/* Onda expansiva dourada sobre o pódio */}
-      <motion.div
-        key={`ring-${burstKey}-${variant}`}
-        initial={{ opacity: 0.85, scale: 0.15 }}
-        animate={{ opacity: [0.85, 0.35, 0], scale: [0.15, 1.35, 1.95] }}
-        transition={{ duration: 0.95, type: 'tween', ease: 'easeOut' }}
-        className={`absolute left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-yellow-300/90 shadow-[0_0_30px_rgba(250,204,21,0.75)] ${
-          variant === 'pedestal' ? 'top-1/3 w-36 h-36' : 'top-[42%] w-64 h-64'
-        }`}
-      />
-
-      {/* Epicentro da explosão de confetes dourados e brilhos */}
       <div
         className={`absolute left-1/2 -translate-x-1/2 ${
           variant === 'pedestal' ? 'top-[32%]' : 'top-[44%]'
@@ -163,18 +135,14 @@ export const Top1GoldenBurst: React.FC<Top1GoldenBurstProps> = ({
               y: 0,
               scale: 0,
               opacity: 0,
-              rotateZ: 0,
-              rotateY: 0,
-              rotateX: 0,
+              rotate: 0,
             }}
             animate={{
               x: [p.startX, p.midX, p.endX],
               y: [0, p.peakY, p.endY],
-              scale: [0, 1.25, 1, 0.65],
-              opacity: [0, 1, 1, 0],
-              rotateZ: [0, p.rotateZ * 0.5, p.rotateZ],
-              rotateY: [0, p.rotateY * 0.5, p.rotateY],
-              rotateX: [0, p.rotateX * 0.5, p.rotateX],
+              scale: [0, 1.15, 0.95, 0.5],
+              opacity: [0, 1, 0.95, 0],
+              rotate: [0, p.rotateZ * 0.5, p.rotateZ],
             }}
             transition={{
               duration: p.duration,
@@ -215,45 +183,6 @@ export const Top1GoldenBurst: React.FC<Top1GoldenBurstProps> = ({
           </motion.div>
         ))}
       </div>
-
-      {/* Brilhos dourados cintilantes contínuos sobre o pódio do Top 1 */}
-      {glints.map((g) => (
-        <motion.div
-          key={`glint-${variant}-${g.id}`}
-          initial={{ scale: 0, opacity: 0, rotate: 0 }}
-          animate={{
-            scale: [0, 1.15, 0.35, 1, 0],
-            opacity: [0, 1, 0.4, 0.95, 0],
-            rotate: [0, 45, 90],
-          }}
-          transition={{
-            duration: g.duration,
-            delay: g.delay,
-            repeat: Infinity,
-            repeatDelay: 0.6,
-            type: 'tween',
-            ease: 'easeInOut',
-          }}
-          style={{
-            position: 'absolute',
-            left: g.left,
-            top: g.top,
-            willChange: 'transform, opacity',
-          }}
-        >
-          <svg
-            width={g.size}
-            height={g.size}
-            viewBox="0 0 24 24"
-            fill="none"
-          >
-            <path
-              d="M12 1L14.2 9.8L23 12L14.2 14.2L12 23L9.8 14.2L1 12L9.8 9.8L12 1Z"
-              fill="#fef08a"
-            />
-          </svg>
-        </motion.div>
-      ))}
     </div>
   );
 };

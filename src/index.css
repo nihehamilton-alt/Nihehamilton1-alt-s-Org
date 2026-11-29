@@ -164,41 +164,11 @@
    RESULTS PODIUM — RANK-RESPONSIVE CSS ANIMATED BACKGROUNDS
    ============================================================================ */
 
-@keyframes podiumAuroraShift {
-  0% {
-    transform: translate3d(-4%, -3%, 0) scale(1);
-    opacity: 0.78;
-  }
-  50% {
-    transform: translate3d(4%, 3%, 0) scale(1.08);
-    opacity: 1;
-  }
-  100% {
-    transform: translate3d(-4%, -3%, 0) scale(1);
-    opacity: 0.78;
-  }
-}
-
-@keyframes podiumConicSweep {
-  0% {
-    transform: translate(-50%, -50%) rotate(0deg);
-  }
-  100% {
-    transform: translate(-50%, -50%) rotate(360deg);
-  }
-}
-
 .podium-bg-base {
   position: fixed;
   isolation: isolate;
   overscroll-behavior: contain;
   contain: layout style;
-}
-
-.podium-bg-base.podium-ceremony-still::before,
-.podium-bg-base.podium-ceremony-still::after {
-  animation: none !important;
-  transform: none !important;
 }
 
 .king-rising-throne {
@@ -208,252 +178,36 @@
   transform: translate3d(0, 0, 0);
 }
 
-.podium-bg-base::before,
-.podium-bg-base::after {
-  content: '';
-  position: fixed;
-  pointer-events: none;
-  z-index: -1;
-  backface-visibility: hidden;
-}
-
-/* 1st Place: High-intensity Championship Gold & Solar Burst */
+/* 1st Place: Championship Gold Radial Backdrop (lightweight compositing) */
 .podium-bg-rank-1 {
-  background-color: #070502;
-}
-
-.podium-bg-rank-1::before {
-  top: 50%;
-  left: 50%;
-  width: 140vmax;
-  height: 140vmax;
-  background: conic-gradient(
-    from 0deg at 50% 50%,
-    rgba(250, 204, 21, 0.28) 0deg,
-    transparent 38deg,
-    rgba(245, 158, 11, 0.22) 90deg,
-    transparent 130deg,
-    rgba(253, 224, 71, 0.26) 180deg,
-    transparent 225deg,
-    rgba(234, 88, 12, 0.2) 275deg,
-    transparent 320deg,
-    rgba(250, 204, 21, 0.28) 360deg
-  );
-  animation: podiumConicSweep 18s linear infinite;
-  will-change: transform;
-}
-
-.podium-bg-rank-1::after {
-  inset: -12%;
   background:
-    radial-gradient(circle at 50% 24%, rgba(250, 204, 21, 0.42) 0%, rgba(245, 158, 11, 0.16) 36%, transparent 66%),
-    radial-gradient(circle at 18% 78%, rgba(245, 158, 11, 0.28) 0%, transparent 52%),
-    radial-gradient(circle at 82% 76%, rgba(234, 88, 12, 0.24) 0%, transparent 52%);
-  animation: podiumAuroraShift 5.5s ease-in-out infinite;
-  will-change: transform, opacity;
+    radial-gradient(circle at 50% 22%, rgba(250, 204, 21, 0.24) 0%, rgba(245, 158, 11, 0.1) 36%, transparent 68%),
+    radial-gradient(circle at 18% 82%, rgba(245, 158, 11, 0.18) 0%, transparent 50%),
+    radial-gradient(circle at 84% 78%, rgba(234, 88, 12, 0.15) 0%, transparent 50%),
+    rgba(7, 5, 2, 0.94);
 }
 
-@keyframes podiumGoldShimmer {
-  0% {
-    transform: translate3d(-115%, -10%, 0) rotate(-18deg);
-    opacity: 0;
-  }
-  20% {
-    opacity: 0.42;
-  }
-  50% {
-    opacity: 0.62;
-  }
-  80% {
-    opacity: 0.28;
-  }
-  100% {
-    transform: translate3d(115%, 10%, 0) rotate(-18deg);
-    opacity: 0;
-  }
-}
-
-@keyframes podiumLensFlare {
-  0%,
-  100% {
-    transform: translate3d(-50%, -50%, 0) scale(0.92);
-    opacity: 0.36;
-  }
-  25% {
-    transform: translate3d(-49%, -50.5%, 0) scale(1.06);
-    opacity: 0.68;
-  }
-  50% {
-    transform: translate3d(-50%, -50%, 0) scale(0.98);
-    opacity: 0.44;
-  }
-  75% {
-    transform: translate3d(-51%, -49.5%, 0) scale(1.1);
-    opacity: 0.75;
-  }
-}
-
-@keyframes podiumLensGlint {
-  0%,
-  100% {
-    transform: scaleX(0.82) scaleY(0.9);
-    opacity: 0.28;
-  }
-  50% {
-    transform: scaleX(1.14) scaleY(1.12);
-    opacity: 0.72;
-  }
-}
-
-/* 1st-place high-frequency diagonal specular shimmer */
-.podium-rank1-shimmer {
-  position: fixed;
-  inset: -40%;
-  pointer-events: none;
-  z-index: -1;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    transparent 38%,
-    rgba(254, 240, 138, 0.08) 45%,
-    rgba(253, 224, 71, 0.24) 50%,
-    rgba(255, 255, 255, 0.14) 52%,
-    rgba(245, 158, 11, 0.08) 56%,
-    transparent 64%,
-    transparent 100%
-  );
-  animation: podiumGoldShimmer 2.1s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-  will-change: transform, opacity;
-}
-
-/* 1st-place rapid subtle anamorphic lens flare & glint */
-.podium-rank1-flare {
-  position: fixed;
-  top: 22%;
-  left: 50%;
-  width: min(92vw, 760px);
-  height: 180px;
-  pointer-events: none;
-  z-index: -1;
-  backface-visibility: hidden;
-  background:
-    radial-gradient(ellipse 52% 28% at 50% 50%, rgba(254, 249, 195, 0.45) 0%, rgba(250, 204, 21, 0.22) 38%, transparent 72%),
-    radial-gradient(ellipse 50% 10% at 50% 50%, rgba(255, 255, 255, 0.42) 0%, rgba(253, 224, 71, 0.24) 45%, transparent 82%);
-  animation: podiumLensFlare 1.45s ease-in-out infinite;
-  will-change: transform, opacity;
-}
-
-.podium-rank1-glint {
-  position: fixed;
-  top: 14%;
-  right: 16%;
-  width: 210px;
-  height: 54px;
-  pointer-events: none;
-  z-index: -1;
-  background:
-    radial-gradient(circle at 50% 50%, rgba(255, 251, 235, 0.65) 0%, rgba(250, 204, 21, 0.25) 28%, transparent 68%),
-    linear-gradient(90deg, transparent 0%, rgba(254, 240, 138, 0.4) 50%, transparent 100%);
-  animation: podiumLensGlint 0.95s ease-in-out infinite;
-  will-change: transform, opacity;
-}
-
-/* 2nd Place: Medium-High Intensity Platinum Silver & Electric Sky */
+/* 2nd Place: Platinum Silver & Electric Sky */
 .podium-bg-rank-2 {
-  background-color: #04070e;
-}
-
-.podium-bg-rank-2::before {
-  top: 50%;
-  left: 50%;
-  width: 165vmax;
-  height: 165vmax;
-  background: conic-gradient(
-    from 45deg at 50% 50%,
-    rgba(226, 232, 240, 0.17) 0deg,
-    transparent 52deg,
-    rgba(56, 189, 248, 0.16) 120deg,
-    transparent 175deg,
-    rgba(203, 213, 225, 0.15) 240deg,
-    transparent 305deg,
-    rgba(226, 232, 240, 0.17) 360deg
-  );
-  animation: podiumConicSweep 26s linear infinite;
-  will-change: transform;
-}
-
-.podium-bg-rank-2::after {
-  inset: -10%;
   background:
-    radial-gradient(circle at 50% 26%, rgba(226, 232, 240, 0.28) 0%, rgba(56, 189, 248, 0.14) 38%, transparent 66%),
-    radial-gradient(circle at 20% 80%, rgba(56, 189, 248, 0.18) 0%, transparent 50%),
-    radial-gradient(circle at 82% 72%, rgba(148, 163, 184, 0.16) 0%, transparent 50%);
-  animation: podiumAuroraShift 7.5s ease-in-out infinite;
-  will-change: transform, opacity;
+    radial-gradient(circle at 50% 24%, rgba(226, 232, 240, 0.2) 0%, rgba(56, 189, 248, 0.1) 38%, transparent 66%),
+    radial-gradient(circle at 20% 80%, rgba(56, 189, 248, 0.14) 0%, transparent 50%),
+    rgba(4, 7, 14, 0.94);
 }
 
-/* 3rd Place: Moderate Warm Forged Bronze & Copper Ember */
+/* 3rd Place: Warm Forged Bronze */
 .podium-bg-rank-3 {
-  background-color: #090504;
-}
-
-.podium-bg-rank-3::before {
-  top: 50%;
-  left: 50%;
-  width: 160vmax;
-  height: 160vmax;
-  background: conic-gradient(
-    from 90deg at 50% 50%,
-    rgba(217, 119, 6, 0.13) 0deg,
-    transparent 65deg,
-    rgba(180, 83, 9, 0.12) 160deg,
-    transparent 230deg,
-    rgba(245, 158, 11, 0.1) 295deg,
-    transparent 360deg
-  );
-  animation: podiumConicSweep 34s linear infinite;
-  will-change: transform;
-}
-
-.podium-bg-rank-3::after {
-  inset: -8%;
   background:
-    radial-gradient(circle at 50% 28%, rgba(217, 119, 6, 0.22) 0%, rgba(180, 83, 9, 0.11) 38%, transparent 65%),
-    radial-gradient(circle at 24% 80%, rgba(180, 83, 9, 0.14) 0%, transparent 48%),
-    radial-gradient(circle at 78% 76%, rgba(120, 53, 15, 0.14) 0%, transparent 48%);
-  animation: podiumAuroraShift 9.5s ease-in-out infinite;
-  will-change: transform, opacity;
+    radial-gradient(circle at 50% 26%, rgba(217, 119, 6, 0.18) 0%, rgba(180, 83, 9, 0.09) 38%, transparent 65%),
+    radial-gradient(circle at 24% 80%, rgba(180, 83, 9, 0.12) 0%, transparent 48%),
+    rgba(9, 5, 4, 0.94);
 }
 
-/* 4th / 5th Place: Low-Intensity Midnight Arena Ambient */
+/* 4th / 5th Place: Midnight Arena Ambient */
 .podium-bg-rank-other {
-  background-color: #05060b;
-}
-
-.podium-bg-rank-other::before {
-  top: 50%;
-  left: 50%;
-  width: 150vmax;
-  height: 150vmax;
-  background: conic-gradient(
-    from 0deg at 50% 50%,
-    rgba(113, 113, 122, 0.06) 0deg,
-    transparent 90deg,
-    rgba(59, 130, 246, 0.05) 180deg,
-    transparent 270deg,
-    rgba(113, 113, 122, 0.06) 360deg
-  );
-  animation: podiumConicSweep 44s linear infinite;
-  will-change: transform;
-}
-
-.podium-bg-rank-other::after {
-  inset: -6%;
   background:
-    radial-gradient(circle at 50% 30%, rgba(82, 82, 91, 0.16) 0%, transparent 60%),
-    radial-gradient(circle at 50% 85%, rgba(30, 41, 59, 0.14) 0%, transparent 55%);
-  animation: podiumAuroraShift 12s ease-in-out infinite;
-  will-change: transform, opacity;
+    radial-gradient(circle at 50% 28%, rgba(82, 82, 91, 0.16) 0%, transparent 60%),
+    rgba(5, 6, 11, 0.94);
 }
 
 /* Active Noise-Gate Voice Border Glow */
@@ -486,11 +240,6 @@
     scroll-behavior: auto;
   }
 
-  .podium-bg-base::before,
-  .podium-bg-base::after,
-  .podium-rank1-shimmer,
-  .podium-rank1-flare,
-  .podium-rank1-glint,
   .game-panel.voice-speaking-glow,
   .game-subplate.voice-speaking-glow {
     animation: none;

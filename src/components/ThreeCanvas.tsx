@@ -233,6 +233,8 @@ interface RunnerRig {
   trailAcc: number;
   trailStep: number;
   appliedLookKey: string;
+  lastProgressDist: number;
+  lastMovedAt: number;
 }
 
 interface PooledObstacle {
@@ -1354,6 +1356,8 @@ export const ThreeCanvas: React.FC<ThreeCanvasProps> = (props) => {
         trailAcc: 0,
         trailStep: 0,
         appliedLookKey: `${comp.avatarId || ''}|${comp.name}|${comp.color || ''}`,
+        lastProgressDist: comp.progressDistance || 0,
+        lastMovedAt: 0,
       };
       runnerRigMap.set(comp.id, rig);
       return rig;
@@ -1930,6 +1934,8 @@ export const ThreeCanvas: React.FC<ThreeCanvasProps> = (props) => {
           rig.smoothZ = targetZPos;
           rig.prevJumpOffset = jumpOffset;
           rig.trailAcc = 0;
+          rig.lastProgressDist = comp.progressDistance || 0;
+          rig.lastMovedAt = 0;
           rig.initialized = true;
         } else {
           const isLaneAligned = isUser
@@ -1984,9 +1990,27 @@ export const ThreeCanvas: React.FC<ThreeCanvasProps> = (props) => {
         const shadowScale = Math.max(0.42, 1.0 - jumpOffset * 0.24);
         rig.shadow.scale.setScalar(shadowScale);
 
-        // Quando um corredor bate num obstáculo, o ritmo das passadas abranda claramente
-        const phase = isRunning
-          ? isStumbling
+        const isRemoteHumanRunner = !isUser && (!comp.isBot || Boolean(comp.isRemoteHuman));
+        if (isRemoteHumanRunner && isRunning) {
+          if (Math.abs((comp.progressDistance || 0) - rig.lastProgressDist) > 0.015) {
+            rig.lastProgressDist = comp.progressDistance || 0;
+            rig.lastMovedAt = now;
+          }
+        }
+        const isRemoteActivelyMoving =
+          isRemoteHumanRunner &&
+          isRunning &&
+          !comp.finished &&
+          (comp.progressDistance || 0) > 0.015 &&
+          now - rig.lastMovedAt < 420;
+        const compIsRunningMotion = isRemoteHumanRunner ? isRemoteActivelyMoving : isRunning;
+
+        // Quando um corredor bate num obstáculo, o ritmo das passadas abranda claramente;
+        // jogadores remotos só animam passadas conforme a distância real recebida.
+        const phase = compIsRunningMotion
+          ? isRemoteHumanRunner
+            ? (comp.progressDistance || 0) * (isStumbling ? 0.34 : 0.68)
+            : isStumbling
             ? runStridePhase * 0.42
             : runStridePhase
           : 0;
@@ -2121,7 +2145,7 @@ export const ThreeCanvas: React.FC<ThreeCanvasProps> = (props) => {
           targetLElbowX = 0.95;
           targetRShoulderX = -0.65;
           targetRElbowX = 0.85;
-        } else if (isRunning) {
+        } else if (compIsRunningMotion) {
           const swing = Math.sin(runnerPhase);
           const oppSwing = -swing;
           const amp = (isStumbling ? 0.38 : 0.78) * speedDrive;
@@ -2169,7 +2193,7 @@ export const ThreeCanvas: React.FC<ThreeCanvasProps> = (props) => {
         rig.rightElbow.rotation.x = THREE.MathUtils.damp(rig.rightElbow.rotation.x, targetRElbowX, kLimb, dt);
 
         if (rig.ponytailGroup.visible) {
-          rig.ponytailGroup.rotation.x = isRunning
+          rig.ponytailGroup.rotation.x = compIsRunningMotion
             ? -0.45 - Math.sin(runnerPhase * 1.4) * 0.25 - (isNitro || isDashing ? 0.28 : 0)
             : -0.25;
         }
@@ -2188,7 +2212,7 @@ export const ThreeCanvas: React.FC<ThreeCanvasProps> = (props) => {
         if (rig.cape.visible) {
           const targetCapeX = isSlide
             ? -0.25
-            : isRunning
+            : compIsRunningMotion
             ? -0.42 - Math.sin(runnerPhase * 1.5) * 0.16 - (!isStumbling && (isNitro || isDashing) ? 0.34 : 0)
             : -0.14;
           rig.cape.rotation.x = THREE.MathUtils.damp(rig.cape.rotation.x, targetCapeX, 14, dt);
@@ -2214,7 +2238,7 @@ export const ThreeCanvas: React.FC<ThreeCanvasProps> = (props) => {
         rig.root.position.set(rig.smoothX, 0, rig.smoothZ);
 
         // Emissão de rastro sutil apenas na base dos pés (desvanece rápido, sem clones colados)
-        if (isRunning && !isStumbling && jumpOffset < 0.25 && rig.smoothZ > -92 && rig.smoothZ < 10) {
+        if (compIsRunningMotion && !isStumbling && jumpOffset < 0.25 && rig.smoothZ > -92 && rig.smoothZ < 10) {
           const speedRatio = Math.max(0.6, Math.min(1.65, liveSpeed / 9.0));
           const emitRate = isUser
             ? isNitro || isDashing

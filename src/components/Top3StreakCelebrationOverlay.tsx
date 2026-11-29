@@ -188,7 +188,7 @@ export const Top3StreakCelebrationOverlay: React.FC<Top3StreakCelebrationOverlay
 
   const sparks = useMemo<CelebrationSpark[]>(() => {
     if (!celebration || shouldReduceMotion) return [];
-    const count = Math.min(26, 14 + celebration.streak * 2);
+    const count = 12;
     return Array.from({ length: count }).map((_, i) => {
       const r1 = seededRandom(i + celebration.key % 97);
       const r2 = seededRandom(i * 3 + 11);
@@ -269,15 +269,15 @@ export const Top3StreakCelebrationOverlay: React.FC<Top3StreakCelebrationOverlay
               initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -28, scale: 0.88 }}
               animate={shouldReduceMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
               exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -18, scale: 0.94 }}
-              transition={{ type: 'spring', stiffness: 360, damping: 22 }}
-              className={`pointer-events-auto relative w-full game-panel-gold rounded-2xl p-4 border ${theme.border} ${theme.glow} backdrop-blur-md`}
+              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+              className={`pointer-events-auto relative w-full game-panel-gold bg-zinc-950/95 rounded-2xl p-4 border ${theme.border} ${theme.glow}`}
             >
               <div className="flex items-start gap-3">
                 {/* Animated Rank + Flame Emblem */}
                 <motion.div
-                  initial={shouldReduceMotion ? false : { scale: 0.65, rotate: -14 }}
-                  animate={shouldReduceMotion ? undefined : { scale: [0.65, 1.16, 1], rotate: [ -14, 6, 0 ] }}
-                  transition={{ duration: 0.55, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
+                  initial={shouldReduceMotion ? false : { scale: 0.78, rotate: -10 }}
+                  animate={shouldReduceMotion ? undefined : { scale: 1, rotate: 0 }}
+                  transition={{ duration: 0.35, delay: 0.06, ease: [0.22, 1, 0.36, 1] }}
                   className={`relative w-12 h-12 rounded-xl border ${theme.emblemBg} flex items-center justify-center shrink-0`}
                 >
                   {celebration.rank === 1 ? (
@@ -287,14 +287,12 @@ export const Top3StreakCelebrationOverlay: React.FC<Top3StreakCelebrationOverlay
                   ) : (
                     <Award className="w-6 h-6 text-orange-300" />
                   )}
-                  <motion.span
+                  <span
                     aria-hidden="true"
-                    animate={shouldReduceMotion ? undefined : { scale: [1, 1.22, 1] }}
-                    transition={{ repeat: Infinity, duration: 1.4, ease: 'easeInOut' }}
                     className="absolute -bottom-1.5 -right-1.5 w-6 h-6 rounded-lg bg-zinc-950 border border-orange-400/70 flex items-center justify-center shadow"
                   >
                     <Flame className="w-3.5 h-3.5 text-orange-400" />
-                  </motion.span>
+                  </span>
                 </motion.div>
 
                 {/* Copy & Emphasized top3Streak Counter */}

@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { AnimatePresence, motion, useReducedMotion, Variants } from 'framer-motion';
-import confetti from 'canvas-confetti';
+import { motion, useReducedMotion } from 'framer-motion';
 import { Share2, Check, LogOut, Crown } from 'lucide-react';
 import {
   Competitor,
@@ -9,10 +8,7 @@ import {
   RoomStandingEntry,
 } from '../types/game';
 import { CoronationCeremony } from './CoronationCeremony';
-import { CelebrationExplosion } from './CelebrationExplosion';
 import { Top1GoldenBurst } from './Top1GoldenBurst';
-import { FirstPlaceParticleExplosion } from './FirstPlaceParticleExplosion';
-import { FirstPlaceFireworksCanvas } from './FirstPlaceFireworksCanvas';
 import { ConfettiCannonCanvas } from './ConfettiCannonCanvas';
 import { PerformanceAnalysisWidget } from './PerformanceAnalysisWidget';
 import { AiCoachPanel } from './AiCoachPanel';
@@ -49,28 +45,15 @@ const GoldenCrownIconOverlay: React.FC<{
   if (size === 'sm') {
     return (
       <motion.div
-        initial={shouldReduceMotion ? false : { y: -8, scale: 0.4, opacity: 0 }}
-        animate={
-          shouldReduceMotion
-            ? { y: 0, scale: 1, opacity: 1 }
-            : { y: [0, -1.5, 0], scale: 1, opacity: 1 }
-        }
-        transition={
-          shouldReduceMotion
-            ? { duration: 0.1 }
-            : {
-                y: { repeat: Infinity, duration: 1.8, type: 'tween', ease: 'easeInOut', delay: 0.7 },
-                scale: { type: 'spring', stiffness: 440, damping: 14, delay: 0.32 },
-                opacity: { duration: 0.2, delay: 0.3 },
-              }
-        }
+        initial={shouldReduceMotion ? false : { y: -6, scale: 0.65, opacity: 0 }}
+        animate={{ y: 0, scale: 1, opacity: 1 }}
+        transition={{ duration: 0.25, delay: 0.14, ease: [0.22, 1, 0.36, 1] }}
         aria-hidden="true"
         data-testid="first-place-crown-badge"
         className="pointer-events-none absolute -top-2.5 left-1/2 -translate-x-1/2 z-20 flex items-center justify-center"
       >
-        <span className="absolute inset-0 rounded-full bg-amber-400/50 blur-[3px]" />
         <Crown
-          className="relative w-3.5 h-3.5 text-amber-300 fill-yellow-400 drop-shadow-[0_1px_4px_rgba(250,204,21,0.95)]"
+          className="relative w-3.5 h-3.5 text-amber-300 fill-yellow-400 drop-shadow-[0_1px_4px_rgba(250,204,21,0.9)]"
           strokeWidth={2.2}
         />
       </motion.div>
@@ -79,52 +62,14 @@ const GoldenCrownIconOverlay: React.FC<{
 
   return (
     <motion.div
-      initial={shouldReduceMotion ? false : { y: -22, scale: 0.3, rotate: -14, opacity: 0 }}
-      animate={
-        shouldReduceMotion
-          ? { y: 0, scale: 1, rotate: 0, opacity: 1 }
-          : { y: [0, -4, 0], scale: 1, rotate: [0, -2, 2, 0], opacity: 1 }
-      }
-      transition={
-        shouldReduceMotion
-          ? { duration: 0.1 }
-          : {
-              y: { repeat: Infinity, duration: 1.9, type: 'tween', ease: 'easeInOut', delay: 0.9 },
-              rotate: { repeat: Infinity, duration: 3.4, type: 'tween', ease: 'easeInOut', delay: 0.9 },
-              scale: { type: 'spring', stiffness: 380, damping: 13, delay: 0.66 },
-              opacity: { duration: 0.25, delay: 0.62 },
-            }
-      }
+      initial={shouldReduceMotion ? false : { y: -18, scale: 0.45, rotate: -10, opacity: 0 }}
+      animate={{ y: 0, scale: 1, rotate: 0, opacity: 1 }}
+      transition={{ duration: 0.38, delay: 0.24, ease: [0.22, 1, 0.36, 1] }}
       aria-hidden="true"
       data-testid="first-place-golden-crown"
       className="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 z-20 flex items-center justify-center"
     >
-      {/* Aura dourada radiante */}
-      <motion.span
-        animate={
-          shouldReduceMotion
-            ? undefined
-            : { scale: [0.92, 1.22, 0.92], opacity: [0.45, 0.85, 0.45] }
-        }
-        transition={{ repeat: Infinity, duration: 2.1, type: 'tween', ease: 'easeInOut' }}
-        className="absolute w-10 h-7 rounded-full bg-amber-400/50 blur-md"
-      />
-
-      {/* Brilhos laterais */}
-      {!shouldReduceMotion && (
-        <>
-          <motion.span
-            animate={{ scale: [0.6, 1.25, 0.6], opacity: [0.35, 1, 0.35] }}
-            transition={{ repeat: Infinity, duration: 1.4, ease: 'easeInOut' }}
-            className="absolute -left-2.5 top-1 w-1.5 h-1.5 rounded-full bg-yellow-200 shadow-[0_0_6px_#fef08a]"
-          />
-          <motion.span
-            animate={{ scale: [1.1, 0.5, 1.1], opacity: [0.9, 0.3, 0.9] }}
-            transition={{ repeat: Infinity, duration: 1.6, ease: 'easeInOut', delay: 0.35 }}
-            className="absolute -right-2.5 top-0.5 w-1.5 h-1.5 rounded-full bg-amber-100 shadow-[0_0_6px_#fde68a]"
-          />
-        </>
-      )}
+      <span className="absolute w-10 h-7 rounded-full bg-amber-400/35 blur-sm" />
 
       {/* Coroa Dourada Metálica SVG com joias */}
       <svg
@@ -133,7 +78,7 @@ const GoldenCrownIconOverlay: React.FC<{
         viewBox="0 0 40 30"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
-        className="relative drop-shadow-[0_3px_10px_rgba(245,158,11,0.95)]"
+        className="relative drop-shadow-[0_3px_10px_rgba(245,158,11,0.9)]"
       >
         <defs>
           <linearGradient id="goldenCrownGrad" x1="20" y1="3" x2="20" y2="27" gradientUnits="userSpaceOnUse">
@@ -149,7 +94,6 @@ const GoldenCrownIconOverlay: React.FC<{
           </linearGradient>
         </defs>
 
-        {/* Corpo da coroa */}
         <path
           d="M6.5 22.5L4 9.5L12.5 15.5L20 5.5L27.5 15.5L36 9.5L33.5 22.5H6.5Z"
           fill="url(#goldenCrownGrad)"
@@ -158,7 +102,6 @@ const GoldenCrownIconOverlay: React.FC<{
           strokeLinejoin="round"
         />
 
-        {/* Faixa de base */}
         <rect
           x="6.2"
           y="21.5"
@@ -170,17 +113,14 @@ const GoldenCrownIconOverlay: React.FC<{
           strokeWidth="1.3"
         />
 
-        {/* Esferas douradas nas pontas */}
         <circle cx="4" cy="8.5" r="2.1" fill="#FEF08A" stroke="#92400E" strokeWidth="1" />
         <circle cx="20" cy="4.2" r="2.6" fill="#FEF9C3" stroke="#92400E" strokeWidth="1.1" />
         <circle cx="36" cy="8.5" r="2.1" fill="#FEF08A" stroke="#92400E" strokeWidth="1" />
 
-        {/* Joias incrustadas */}
         <polygon points="20,12.5 22.4,16 20,19.5 17.6,16" fill="#EF4444" stroke="#7F1D1D" strokeWidth="0.8" />
         <circle cx="12.2" cy="17.8" r="1.45" fill="#10B981" stroke="#064E3B" strokeWidth="0.7" />
         <circle cx="27.8" cy="17.8" r="1.45" fill="#38BDF8" stroke="#0C4A6E" strokeWidth="0.7" />
 
-        {/* Reflexo especular */}
         <path
           d="M11 23.2H29"
           stroke="#FEF9C3"
@@ -194,44 +134,44 @@ const GoldenCrownIconOverlay: React.FC<{
 };
 
 // ============================================================================
-// SISTEMA DE CONFETES E PARTÍCULAS TRIUNFAIS COM FRAMER MOTION
+// SISTEMA DE CONFETES LEVE COM FRAMER MOTION (FINITO E SUAVE A 60FPS)
 // ============================================================================
-const FramerConfettiOverlay: React.FC = () => {
+const FramerConfettiOverlay: React.FC<{ burstKey: number }> = ({ burstKey }) => {
   const particles = useMemo(() => {
-    const emojis = ['👑', '✨', '🪙', '💎', '🎉', '🏆', '⭐'];
+    const emojis = ['👑', '✨', '🪙', '🎉', '🏆', '⭐'];
     const colors = ['#f59e0b', '#dc2626', '#16a34a', '#06b6d4', '#facc15', '#ec4899'];
-    return Array.from({ length: 20 }).map((_, i) => ({
+    return Array.from({ length: 14 }).map((_, i) => ({
       id: i,
       isEmoji: i % 3 === 0,
       content: i % 3 === 0 ? emojis[i % emojis.length] : null,
       color: colors[i % colors.length],
-      left: `${(i * 4.8) % 95}%`,
-      delay: (i * 0.16) % 2.4,
-      duration: 3.2 + ((i * 0.28) % 2.4),
-      sway: 18 + ((i * 7) % 30),
-      size: i % 3 === 0 ? 18 : 8 + ((i * 3) % 10),
-      width: i % 3 === 0 ? undefined : 6 + ((i * 2) % 6),
-      height: i % 3 === 0 ? undefined : 12 + ((i * 3) % 12),
+      left: `${6 + ((i * 6.7) % 88)}%`,
+      delay: (i * 0.1) % 1.1,
+      duration: 2.8 + ((i * 0.22) % 1.4),
+      sway: (i % 2 === 0 ? 1 : -1) * (14 + ((i * 5) % 18)),
+      size: i % 3 === 0 ? 17 : 8,
+      width: i % 3 === 0 ? undefined : 6 + ((i * 2) % 4),
+      height: i % 3 === 0 ? undefined : 11 + ((i * 3) % 8),
     }));
   }, []);
 
   return (
-    <div className="fixed inset-0 pointer-events-none z-40 overflow-hidden">
+    <div key={burstKey} className="fixed inset-0 pointer-events-none z-40 overflow-hidden">
       {particles.map((p) => (
         <motion.div
           key={p.id}
-          initial={{ y: -60, x: 0, opacity: 0, rotate: 0 }}
+          initial={{ y: -30, x: 0, opacity: 0, rotate: 0 }}
           animate={{
-            y: ['-5vh', '115vh'],
-            x: [0, p.sway, -p.sway, p.sway / 2, 0],
-            opacity: [0, 1, 1, 0.8, 0],
-            rotate: [0, 180, 360, 540, 720],
+            y: ['-4vh', '108vh'],
+            x: [0, p.sway, -p.sway * 0.5],
+            opacity: [0, 1, 0.9, 0],
+            rotate: [0, 220, 420],
           }}
           transition={{
             duration: p.duration,
             delay: p.delay,
-            repeat: Infinity,
-            ease: 'linear',
+            ease: 'easeOut',
+            times: [0, 0.14, 0.82, 1],
           }}
           style={{
             position: 'absolute',
@@ -250,49 +190,6 @@ const FramerConfettiOverlay: React.FC = () => {
       ))}
     </div>
   );
-};
-
-const PODIUM_MODAL_SPRING = {
-  type: 'spring' as const,
-  stiffness: 255,
-  damping: 24,
-  mass: 0.92,
-};
-
-const PODIUM_ITEM_SPRING = {
-  type: 'spring' as const,
-  stiffness: 315,
-  damping: 25,
-  mass: 0.82,
-};
-
-const podiumContainerVariants: Variants = {
-  hidden: {
-    opacity: 0,
-    y: 84,
-  },
-  visible: {
-    opacity: 1,
-    y: 0,
-    transition: {
-      ...PODIUM_MODAL_SPRING,
-      when: 'beforeChildren',
-      staggerChildren: 0.06,
-      delayChildren: 0.04,
-    },
-  },
-};
-
-const podiumSlideUpVariants: Variants = {
-  hidden: {
-    opacity: 0,
-    y: 36,
-  },
-  visible: {
-    opacity: 1,
-    y: 0,
-    transition: PODIUM_ITEM_SPRING,
-  },
 };
 
 export const ResultsPodium: React.FC<ResultsPodiumProps> = ({
@@ -398,76 +295,7 @@ export const ResultsPodium: React.FC<ResultsPodiumProps> = ({
         console.error('Erro ao acionar som comemorativo no Pódio:', e);
       }
     }
-
-    // Efeito exclusivo de Confetes e Salvas de Vitória quando o jogador vence em 1º lugar
-    if (!isFirstPlaceWinner || shouldReduceMotion) {
-      return;
-    }
-
-    const championColors = ['#facc15', '#f59e0b', '#dc2626', '#16a34a', '#ffffff'];
-
-    try {
-      confetti({
-        particleCount: 85,
-        spread: 88,
-        startVelocity: 42,
-        origin: { y: 0.52 },
-        colors: championColors,
-        zIndex: 70,
-        disableForReducedMotion: true,
-      });
-    } catch {
-      // ignore confetti canvas error
-    }
-
-    const secondBurst = setTimeout(() => {
-      try {
-        confetti({
-          particleCount: 55,
-          angle: 60,
-          spread: 62,
-          startVelocity: 48,
-          origin: { x: 0.02, y: 0.78 },
-          colors: ['#facc15', '#dc2626', '#ffffff'],
-          zIndex: 70,
-          disableForReducedMotion: true,
-        });
-        confetti({
-          particleCount: 55,
-          angle: 120,
-          spread: 62,
-          startVelocity: 48,
-          origin: { x: 0.98, y: 0.78 },
-          colors: ['#16a34a', '#facc15', '#ffffff'],
-          zIndex: 70,
-          disableForReducedMotion: true,
-        });
-      } catch {
-        // ignore
-      }
-    }, 360);
-
-    const thirdBurst = setTimeout(() => {
-      try {
-        confetti({
-          particleCount: 70,
-          spread: 100,
-          startVelocity: 36,
-          origin: { y: 0.28, x: 0.5 },
-          colors: ['#facc15', '#fbbf24', '#38bdf8', '#10b981', '#f59e0b'],
-          zIndex: 70,
-          disableForReducedMotion: true,
-        });
-      } catch {
-        // ignore
-      }
-    }, 950);
-
-    return () => {
-      clearTimeout(secondBurst);
-      clearTimeout(thirdBurst);
-    };
-  }, [showPodium, isFirstPlaceWinner, shouldReduceMotion, explosionKey]);
+  }, [showPodium, isFirstPlaceWinner]);
 
   useEffect(() => {
     return () => {
@@ -475,12 +303,12 @@ export const ResultsPodium: React.FC<ResultsPodiumProps> = ({
     };
   }, []);
 
-  // Inicia contagem regressiva de encerramento após a cerimónia 3D concluir (retorno rápido em modo cerimónia)
+  // Inicia contagem regressiva suave após a cerimónia 3D concluir sem cortar a leitura do jogador
   useEffect(() => {
     if (!showPodium || !ceremonyFinished || autoReturnCancelledRef.current) return;
 
-    const totalWaitSec = activeTab === 'ceremony' ? 2 : 8;
-    const totalWaitMs = activeTab === 'ceremony' ? 1800 : 8000;
+    const totalWaitSec = activeTab === 'ceremony' ? 6 : 8;
+    const totalWaitMs = activeTab === 'ceremony' ? 6000 : 8000;
     setAutoReturnSeconds(totalWaitSec);
     autoReturnIntervalRef.current = setInterval(() => {
       setAutoReturnSeconds((prev) => (prev !== null && prev > 1 ? prev - 1 : prev));
@@ -667,53 +495,36 @@ export const ResultsPodium: React.FC<ResultsPodiumProps> = ({
 
   const rankModalAccentClass =
     userRank === 1
-      ? 'border-amber-400/80 shadow-[0_0_95px_rgba(245,158,11,0.46)]'
+      ? 'border-amber-400/80 shadow-[0_18px_48px_rgba(245,158,11,0.28)]'
       : userRank === 2
-      ? 'border-slate-300/60 shadow-[0_0_70px_rgba(148,163,184,0.32)]'
+      ? 'border-slate-300/60 shadow-[0_18px_40px_rgba(148,163,184,0.22)]'
       : userRank === 3
-      ? 'border-amber-600/65 shadow-[0_0_55px_rgba(217,119,6,0.26)]'
-      : 'border-zinc-700/70 shadow-[0_0_40px_rgba(24,24,27,0.7)]';
-
-  const skipVerticalMotion = Boolean(shouldReduceMotion) || isCeremonyCalmMode;
+      ? 'border-amber-600/65 shadow-[0_16px_36px_rgba(217,119,6,0.2)]'
+      : 'border-zinc-700/70 shadow-2xl';
 
   return (
     <motion.div
-      initial={skipVerticalMotion ? false : { opacity: 0 }}
+      initial={shouldReduceMotion ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.22, ease: 'easeOut' }}
-      className={`fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 overflow-hidden podium-bg-base ${
-        isCeremonyCalmMode ? 'podium-ceremony-still' : rankBackdropClass
-      }`}
+      className={`fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 overflow-hidden podium-bg-base ${rankBackdropClass}`}
     >
-      {showPodium && isFirstPlaceWinner && (
+      {showPodium && isFirstPlaceWinner && !shouldReduceMotion && (
         <>
           <ConfettiCannonCanvas burstKey={explosionKey} />
-          {!shouldReduceMotion && <FramerConfettiOverlay />}
-          <FirstPlaceParticleExplosion burstKey={explosionKey} />
-          {!isCeremonyCalmMode && (
-            <>
-              <div aria-hidden="true" className="podium-rank1-shimmer" />
-              <div aria-hidden="true" className="podium-rank1-flare" />
-              <div aria-hidden="true" className="podium-rank1-glint" />
-              <FirstPlaceFireworksCanvas burstKey={explosionKey} />
-              <CelebrationExplosion key={explosionKey} playAudio={false} />
-            </>
-          )}
+          <FramerConfettiOverlay burstKey={explosionKey} />
         </>
       )}
 
       <motion.div
-        variants={skipVerticalMotion ? undefined : podiumContainerVariants}
-        initial={skipVerticalMotion ? { opacity: 1 } : 'hidden'}
-        animate={skipVerticalMotion ? { opacity: 1 } : 'visible'}
-        exit={skipVerticalMotion ? { opacity: 0 } : { opacity: 0, y: 40 }}
+        initial={shouldReduceMotion ? false : { opacity: 0, y: 18, scale: 0.985 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 14, scale: 0.985 }}
+        transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
         className={`relative z-10 game-panel-gold rounded-3xl max-w-2xl w-full p-4 sm:p-6 flex flex-col gap-3.5 text-zinc-100 my-auto max-h-[92vh] overflow-y-auto overscroll-contain ${rankModalAccentClass}`}
       >
-        <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-80 h-40 bg-amber-500/20 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-24 right-1/4 w-72 h-36 bg-yellow-500/15 rounded-full blur-3xl pointer-events-none" />
-
-        {!isCeremonyCalmMode && !isSpectator && userRank === 1 && (
+        {!isCeremonyCalmMode && !isSpectator && userRank === 1 && !shouldReduceMotion && (
           <Top1GoldenBurst burstKey={explosionKey} variant="overlay" />
         )}
 
@@ -755,25 +566,15 @@ export const ResultsPodium: React.FC<ResultsPodiumProps> = ({
           </button>
         </div>
 
-        {!isCeremonyCalmMode && !isSpectator && userRank === 1 && (
-          <div
-            aria-hidden="true"
-            className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[520px] h-[520px] bg-[radial-gradient(circle,rgba(245,158,11,0.08)_0%,transparent_65%)] pointer-events-none -z-10"
-          />
-        )}
-
         {/* 1. Header com Coroa Real */}
-        <motion.div
-          variants={skipVerticalMotion ? undefined : podiumSlideUpVariants}
-          className="flex flex-col items-center text-center relative z-10 pt-6 sm:pt-0"
-        >
+        <div className="flex flex-col items-center text-center relative z-10 pt-6 sm:pt-0">
           {isFirstPlaceWinner && (
             <motion.div
               key={`victory-ribbon-${explosionKey}`}
-              initial={shouldReduceMotion ? false : { opacity: 0, y: -16, scale: 0.84 }}
+              initial={shouldReduceMotion ? false : { opacity: 0, y: -8, scale: 0.94 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              transition={{ type: 'spring', stiffness: 360, damping: 18, delay: 0.06 }}
-              className="mb-2 inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-gradient-to-r from-amber-500/25 via-yellow-400/30 to-amber-500/25 border border-amber-300/75 text-amber-200 text-[10px] sm:text-[11px] font-mono font-black tracking-widest uppercase shadow-[0_0_24px_rgba(250,204,21,0.4)]"
+              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+              className="mb-2 inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-gradient-to-r from-amber-500/25 via-yellow-400/30 to-amber-500/25 border border-amber-300/75 text-amber-200 text-[10px] sm:text-[11px] font-mono font-black tracking-widest uppercase shadow-[0_0_16px_rgba(250,204,21,0.3)]"
             >
               <span aria-hidden="true">🏆</span>
               <span>{victoryRibbonLabel}</span>
@@ -782,39 +583,22 @@ export const ResultsPodium: React.FC<ResultsPodiumProps> = ({
           )}
 
           <motion.div
-            initial={skipVerticalMotion ? false : { y: 26, scale: 0.55, opacity: 0, rotate: -18 }}
-            animate={{ y: 0, scale: 1, opacity: 1, rotate: 0 }}
-            transition={{ type: 'spring', stiffness: 360, damping: 18, delay: 0.08 }}
+            initial={shouldReduceMotion ? false : { y: 12, scale: 0.8, opacity: 0 }}
+            animate={{ y: 0, scale: 1, opacity: 1 }}
+            transition={{ duration: 0.28, delay: 0.04, ease: [0.22, 1, 0.36, 1] }}
             className="relative mb-1"
           >
-            {isFirstPlaceWinner && !shouldReduceMotion && (
-              <motion.span
-                aria-hidden="true"
-                animate={{ scale: [0.95, 1.35, 0.95], opacity: [0.35, 0.85, 0.35] }}
-                transition={{ repeat: Infinity, duration: 2.1, ease: 'easeInOut' }}
-                className="absolute inset-0 -m-2 rounded-full bg-amber-400/30 blur-md pointer-events-none"
-              />
-            )}
-            <span className="relative text-4xl sm:text-5xl filter drop-shadow-[0_0_20px_rgba(245,158,11,0.9)]">
+            <span className="relative text-4xl sm:text-5xl filter drop-shadow-[0_0_14px_rgba(245,158,11,0.75)]">
               {isSpectator ? '👻' : '👑'}
             </span>
             {isFirstPlaceWinner && (
-              <motion.span
-                animate={{ scale: [1, 1.3, 1], opacity: [0.7, 1, 0.7] }}
-                transition={{ repeat: Infinity, duration: 1.8, type: 'tween', ease: 'easeInOut' }}
-                className="absolute -top-1 -right-2 text-xl"
-              >
+              <span className="absolute -top-1 -right-2 text-xl" aria-hidden="true">
                 ✨
-              </motion.span>
+              </span>
             )}
           </motion.div>
 
-          <motion.h2
-            initial={skipVerticalMotion ? false : { opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ ...PODIUM_ITEM_SPRING, delay: 0.12 }}
-            className="text-xl sm:text-2xl md:text-3xl font-black uppercase tracking-wider text-amber-400 font-sans"
-          >
+          <h2 className="text-xl sm:text-2xl md:text-3xl font-black uppercase tracking-wider text-amber-400 font-sans">
             {isSpectator
               ? first
                 ? `🏆 ${first.name}`
@@ -826,16 +610,11 @@ export const ResultsPodium: React.FC<ResultsPodiumProps> = ({
               : userRank === 3
               ? t.podium.rank3Title
               : `${t.podium.rankOtherPrefix} #${userRank}`}
-          </motion.h2>
+          </h2>
 
-          <motion.p
-            initial={skipVerticalMotion ? false : { opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ ...PODIUM_ITEM_SPRING, delay: 0.16 }}
-            className="text-[11px] font-mono text-zinc-400 mt-0.5"
-          >
+          <p className="text-[11px] font-mono text-zinc-400 mt-0.5">
             &quot;{t.officialPhrase}&quot;
-          </motion.p>
+          </p>
 
           {isSpectator ? (
             <div className="my-2 px-4 py-1.5 rounded-xl bg-sky-950/75 border border-sky-400/55 text-sky-200 text-xs font-mono font-bold flex flex-col items-center gap-0.5">
@@ -1024,31 +803,26 @@ export const ResultsPodium: React.FC<ResultsPodiumProps> = ({
               </button>
             )}
           </div>
-        </motion.div>
+        </div>
 
         {(activeTab === 'ceremony' || activeTab === 'both') && first && (
-          <motion.div
-            variants={skipVerticalMotion ? undefined : podiumSlideUpVariants}
-            className="relative z-10"
-          >
+          <div className="relative z-10">
             <CoronationCeremony
               winner={first}
               onFinish={handleCeremonyFinish}
               onReplayRequest={handleCeremonyReplay}
             />
-          </motion.div>
+          </div>
         )}
 
-        <AnimatePresence mode="wait">
-          {(activeTab === 'podium' || activeTab === 'both') && (
-            <motion.div
-              key={`podium-stage-${activeTab}`}
-              initial={shouldReduceMotion ? false : { opacity: 0, y: 24 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 16 }}
-              transition={{ type: 'spring', stiffness: 260, damping: 24 }}
-              className="relative z-10 pt-5 pb-1"
-            >
+        {(activeTab === 'podium' || activeTab === 'both') && (
+          <motion.div
+            key={`podium-stage-${activeTab}`}
+            initial={shouldReduceMotion ? false : { opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            className="relative z-10 pt-5 pb-1"
+          >
               <div className="flex items-end justify-center gap-2 sm:gap-3 h-56 sm:h-64 relative">
                 {/* Base luminosa do palco */}
                 <div
@@ -1152,30 +926,17 @@ export const ResultsPodium: React.FC<ResultsPodiumProps> = ({
 
                 {first && (
                   <div className="flex-1 flex flex-col items-center max-w-[160px] relative">
-                    {userRank === 1 && (
+                    {userRank === 1 && !shouldReduceMotion && (
                       <Top1GoldenBurst burstKey={explosionKey} variant="pedestal" />
                     )}
-
-                    <motion.div
-                      animate={
-                        shouldReduceMotion
-                          ? undefined
-                          : {
-                              scale: [1, 1.25, 1],
-                              opacity: [0.4, 0.85, 0.4],
-                            }
-                      }
-                      transition={{ repeat: Infinity, duration: 2.2, type: 'tween', ease: 'easeInOut' }}
-                      className="absolute top-2 w-28 h-28 bg-amber-400/30 rounded-full blur-2xl pointer-events-none"
-                    />
 
                     {/* Onda dourada ao aterrar no degrau do 1º lugar */}
                     {!shouldReduceMotion && (
                       <motion.div
-                        initial={{ scale: 0.45, opacity: 0 }}
-                        animate={{ scale: [0.5, 1.45, 1.75], opacity: [0, 0.75, 0] }}
-                        transition={{ duration: 0.85, delay: 0.62, ease: 'easeOut' }}
-                        className="absolute top-10 w-20 h-20 rounded-full border-2 border-amber-300/70 pointer-events-none"
+                        initial={{ scale: 0.5, opacity: 0 }}
+                        animate={{ scale: [0.5, 1.45], opacity: [0.65, 0] }}
+                        transition={{ duration: 0.7, delay: 0.35, ease: 'easeOut' }}
+                        className="absolute top-10 w-20 h-20 rounded-full border-2 border-amber-300/65 pointer-events-none"
                       />
                     )}
 
@@ -1183,29 +944,17 @@ export const ResultsPodium: React.FC<ResultsPodiumProps> = ({
                       initial={
                         shouldReduceMotion
                           ? false
-                          : { y: 108, opacity: 0, scale: 0.34, rotate: -10 }
+                          : { y: 42, opacity: 0, scale: 0.72 }
                       }
-                      animate={{ y: 0, opacity: 1, scale: 1, rotate: 0 }}
+                      animate={{ y: 0, opacity: 1, scale: 1 }}
                       transition={{
-                        type: 'spring',
-                        stiffness: 245,
-                        damping: 13,
-                        mass: 0.96,
-                        delay: shouldReduceMotion ? 0 : 0.52,
+                        duration: 0.34,
+                        delay: shouldReduceMotion ? 0 : 0.18,
+                        ease: [0.22, 1, 0.36, 1],
                       }}
                       className="flex flex-col items-center mb-1.5 text-center z-10"
                     >
-                      <motion.div
-                        initial={shouldReduceMotion ? false : { y: 20, scale: 0.55 }}
-                        animate={{ y: 0, scale: 1 }}
-                        transition={{
-                          type: 'spring',
-                          stiffness: 310,
-                          damping: 12,
-                          delay: shouldReduceMotion ? 0 : 0.58,
-                        }}
-                        className="relative mt-2"
-                      >
+                      <div className="relative mt-2">
                         <GoldenCrownIconOverlay
                           size="lg"
                           shouldReduceMotion={Boolean(shouldReduceMotion)}
@@ -1216,22 +965,10 @@ export const ResultsPodium: React.FC<ResultsPodiumProps> = ({
                           color={first.color}
                           size={52}
                           variant="full"
-                          className="filter drop-shadow-[0_0_15px_rgba(245,158,11,0.8)]"
+                          className="filter drop-shadow-[0_0_12px_rgba(245,158,11,0.75)]"
                         />
-                        <motion.span
-                          initial={shouldReduceMotion ? false : { scale: 0, rotate: 25 }}
-                          animate={{ scale: 1, rotate: 0 }}
-                          transition={{
-                            type: 'spring',
-                            stiffness: 420,
-                            damping: 12,
-                            delay: shouldReduceMotion ? 0 : 0.74,
-                          }}
-                          className="absolute -bottom-1 -right-1 text-sm"
-                        >
-                          🏆
-                        </motion.span>
-                      </motion.div>
+                        <span className="absolute -bottom-1 -right-1 text-sm">🏆</span>
+                      </div>
 
                       <span className="text-xs font-black text-amber-300 truncate w-full mt-0.5">
                         {renderRunnerName(first)}
@@ -1246,22 +983,16 @@ export const ResultsPodium: React.FC<ResultsPodiumProps> = ({
                     </motion.div>
 
                     <motion.div
-                      initial={shouldReduceMotion ? false : { scaleY: 0, y: 24, opacity: 0 }}
-                      animate={{ scaleY: 1, y: 0, opacity: 1 }}
+                      initial={shouldReduceMotion ? false : { scaleY: 0, opacity: 0 }}
+                      animate={{ scaleY: 1, opacity: 1 }}
                       transition={{
-                        type: 'spring',
-                        damping: 16,
-                        stiffness: 215,
-                        delay: shouldReduceMotion ? 0 : 0.3,
+                        duration: 0.32,
+                        delay: shouldReduceMotion ? 0 : 0.12,
+                        ease: [0.22, 1, 0.36, 1],
                       }}
                       style={{ originY: 1 }}
-                      className="w-full h-28 sm:h-32 bg-gradient-to-t from-amber-950 via-yellow-700 to-amber-500 rounded-t-2xl border-t-2 border-x border-amber-300 shadow-[0_0_25px_rgba(245,158,11,0.4)] flex flex-col items-center justify-center p-1 relative overflow-hidden"
+                      className="w-full h-28 sm:h-32 bg-gradient-to-t from-amber-950 via-yellow-700 to-amber-500 rounded-t-2xl border-t-2 border-x border-amber-300 shadow-[0_0_20px_rgba(245,158,11,0.32)] flex flex-col items-center justify-center p-1 relative overflow-hidden"
                     >
-                      <motion.div
-                        animate={{ rotate: 360 }}
-                        transition={{ repeat: Infinity, duration: 10, ease: 'linear' }}
-                        className="absolute inset-0 bg-gradient-to-r from-transparent via-white/15 to-transparent pointer-events-none"
-                      />
                       <div className="text-3xl sm:text-4xl font-black font-mono text-zinc-950 drop-shadow">
                         1
                       </div>
@@ -1371,13 +1102,9 @@ export const ResultsPodium: React.FC<ResultsPodiumProps> = ({
               </div>
             </motion.div>
           )}
-        </AnimatePresence>
 
         {/* Tabela Completa: Quanto Cada Corredor Apostou e Ganhou */}
-        <motion.div
-          variants={skipVerticalMotion ? undefined : podiumSlideUpVariants}
-          className="game-subplate rounded-2xl p-3 flex flex-col gap-2 font-mono text-xs border border-amber-500/25"
-        >
+        <div className="game-subplate rounded-2xl p-3 flex flex-col gap-2 font-mono text-xs border border-amber-500/25">
           <div className="flex items-center justify-between text-[10px] text-amber-400 uppercase tracking-wider font-black px-1">
             <span>💰 {mpStrings.breakdownTitle}</span>
             <span className="text-zinc-400">
@@ -1396,14 +1123,12 @@ export const ResultsPodium: React.FC<ResultsPodiumProps> = ({
             {breakdownRows.map(({ runner, rank, betAmount: rBet, payoutKz }, idx) => (
               <motion.div
                 key={runner.id}
-                initial={shouldReduceMotion ? false : { opacity: 0, y: 28, scale: 0.94 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
+                initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
                 transition={{
-                  type: 'spring',
-                  stiffness: 290,
-                  damping: 20,
-                  mass: 0.85,
-                  delay: shouldReduceMotion ? 0 : 0.14 + idx * 0.08,
+                  duration: 0.2,
+                  delay: shouldReduceMotion ? 0 : Math.min(0.18, idx * 0.035),
+                  ease: [0.22, 1, 0.36, 1],
                 }}
                 className={`grid grid-cols-12 gap-1 items-center px-2 py-1.5 rounded-xl border ${
                   runner.isPlayer
@@ -1414,15 +1139,7 @@ export const ResultsPodium: React.FC<ResultsPodiumProps> = ({
                 }`}
               >
                 <div className="col-span-5 flex items-center gap-1.5 min-w-0">
-                  <motion.span
-                    initial={shouldReduceMotion ? false : { scale: 0.3, opacity: 0 }}
-                    animate={{ scale: 1, opacity: 1 }}
-                    transition={{
-                      type: 'spring',
-                      stiffness: 420,
-                      damping: 15,
-                      delay: shouldReduceMotion ? 0 : 0.22 + idx * 0.08,
-                    }}
+                  <span
                     className={`text-[10px] font-black w-4 shrink-0 ${
                       rank === 1
                         ? 'text-amber-400'
@@ -1434,23 +1151,8 @@ export const ResultsPodium: React.FC<ResultsPodiumProps> = ({
                     }`}
                   >
                     {rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `${rank}º`}
-                  </motion.span>
-                  <motion.div
-                    initial={
-                      shouldReduceMotion
-                        ? false
-                        : { y: 24, scale: 0.35, opacity: 0, rotate: -14 }
-                    }
-                    animate={{ y: 0, scale: 1, opacity: 1, rotate: 0 }}
-                    transition={{
-                      type: 'spring',
-                      stiffness: 340,
-                      damping: 14,
-                      mass: 0.8,
-                      delay: shouldReduceMotion ? 0 : 0.18 + idx * 0.08,
-                    }}
-                    className="relative shrink-0"
-                  >
+                  </span>
+                  <div className="relative shrink-0">
                     {rank === 1 && (
                       <GoldenCrownIconOverlay
                         size="sm"
@@ -1464,7 +1166,7 @@ export const ResultsPodium: React.FC<ResultsPodiumProps> = ({
                       size={20}
                       variant="bust"
                     />
-                  </motion.div>
+                  </div>
                   <span className="truncate font-sans font-bold text-[11px]">
                     {renderRunnerName(runner)}
                   </span>
@@ -1493,39 +1195,32 @@ export const ResultsPodium: React.FC<ResultsPodiumProps> = ({
               </motion.div>
             ))}
           </div>
-        </motion.div>
+        </div>
 
         {/* Widget Análise de Desempenho com Framer Motion */}
         {performance && (
-          <motion.div variants={skipVerticalMotion ? undefined : podiumSlideUpVariants}>
-            <PerformanceAnalysisWidget
-              performance={performance}
-              userRank={userRank}
-              onInteract={cancelAutoReturn}
-            />
-          </motion.div>
+          <PerformanceAnalysisWidget
+            performance={performance}
+            userRank={userRank}
+            onInteract={cancelAutoReturn}
+          />
         )}
 
         {/* Coach IA Tático com Gemini */}
-        <motion.div variants={skipVerticalMotion ? undefined : podiumSlideUpVariants}>
-          <AiCoachPanel
-            playerName={
-              competitors.find((c) => c.isPlayer)?.name || 'Corredor'
-            }
-            avatarName={
-              competitors.find((c) => c.isPlayer)?.avatarId || 'rei-zero'
-            }
-            performance={performance}
-            userRank={userRank}
-            mode="post-race"
-            onInteract={cancelAutoReturn}
-          />
-        </motion.div>
+        <AiCoachPanel
+          playerName={
+            competitors.find((c) => c.isPlayer)?.name || 'Corredor'
+          }
+          avatarName={
+            competitors.find((c) => c.isPlayer)?.avatarId || 'rei-zero'
+          }
+          performance={performance}
+          userRank={userRank}
+          mode="post-race"
+          onInteract={cancelAutoReturn}
+        />
 
-        <motion.div
-          variants={skipVerticalMotion ? undefined : podiumSlideUpVariants}
-          className="game-subplate p-2.5 rounded-2xl border border-amber-500/35 flex flex-wrap items-center justify-between text-[11px] font-mono gap-2"
-        >
+        <div className="game-subplate p-2.5 rounded-2xl border border-amber-500/35 flex flex-wrap items-center justify-between text-[11px] font-mono gap-2">
           <div className="flex items-center gap-2">
             <span className="text-amber-400 font-bold">
               {t.podium.potSummary} {formatMoney(threeTorneiras.totalPotKz)}
@@ -1544,12 +1239,9 @@ export const ResultsPodium: React.FC<ResultsPodiumProps> = ({
               {threeTorneiras.creatorPercent ?? 3.3}% ({formatMoney(threeTorneiras.creatorRoyaltyKz)})
             </span>
           </div>
-        </motion.div>
+        </div>
 
-        <motion.div
-          variants={skipVerticalMotion ? undefined : podiumSlideUpVariants}
-          className="flex flex-col gap-2 mt-0.5"
-        >
+        <div className="flex flex-col gap-2 mt-0.5">
           {!isSpectator && (
             <motion.button
               whileHover={{ scale: 1.01 }}
@@ -1631,7 +1323,7 @@ export const ResultsPodium: React.FC<ResultsPodiumProps> = ({
               <span>{t.podium.footerTip}</span>
             </div>
           </footer>
-        </motion.div>
+        </div>
       </motion.div>
     </motion.div>
   );

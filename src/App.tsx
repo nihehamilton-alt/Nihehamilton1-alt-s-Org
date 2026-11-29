@@ -31,9 +31,14 @@ import { getLocalizedAvatar, getLocalizedBot } from './data/translations';
 import { useI18n } from './contexts/I18nContext';
 import { LanguageGeoModal } from './components/LanguageGeoModal';
 import { calculateThreeTorneiras, clampBetKz, PASSE_DO_REI_MONTHLY_KZ } from './data/currency';
-import { sounds } from './audio/soundEffects';
+import { sounds, type CheerClipId } from './audio/soundEffects';
 import { GameHeader } from './components/GameHeader';
 import { GameCanvas } from './components/GameCanvas';
+import {
+  RaceSoundboard,
+  CHEER_CLIP_ORDER,
+  type CheerTriggerEvent,
+} from './components/RaceSoundboard';
 import { BettingPanel } from './components/BettingPanel';
 import { RulesModal } from './components/RulesModal';
 import { HowToPlayTutorialModal } from './components/HowToPlayTutorialModal';
@@ -223,9 +228,33 @@ export default function App() {
   });
   const [status, setStatus] = useState<GameStatus>('idle');
   const statusRef = useRef<GameStatus>(status);
+  const prevStatusForTransitionRef = useRef<GameStatus>(status);
+  const launchTransitionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [showStartToRunTransition, setShowStartToRunTransition] = useState<boolean>(false);
   useEffect(() => {
     statusRef.current = status;
   }, [status]);
+  useEffect(() => {
+    const prevStatus = prevStatusForTransitionRef.current;
+    prevStatusForTransitionRef.current = status;
+    if (prevStatus === 'starting' && status === 'running') {
+      if (launchTransitionTimerRef.current) {
+        clearTimeout(launchTransitionTimerRef.current);
+        launchTransitionTimerRef.current = null;
+      }
+      setShowStartToRunTransition(true);
+      launchTransitionTimerRef.current = setTimeout(() => {
+        setShowStartToRunTransition(false);
+        launchTransitionTimerRef.current = null;
+      }, shouldReduceMotion ? 180 : 520);
+    } else if (status !== 'running') {
+      if (launchTransitionTimerRef.current) {
+        clearTimeout(launchTransitionTimerRef.current);
+        launchTransitionTimerRef.current = null;
+      }
+      setShowStartToRunTransition(false);
+    }
+  }, [status, shouldReduceMotion]);
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
   const [coinsCollected, setCoinsCollected] = useState<number>(0);
   const [countdownValue, setCountdownValue] = useState<number | null>(null);
@@ -292,6 +321,36 @@ export default function App() {
   const [shopOpen, setShopOpen] = useState<boolean>(false);
   const [isProvablyFairOpen, setIsProvablyFairOpen] = useState<boolean>(false);
   const [currentOperator, setCurrentOperator] = useState<OperatorTheme>(OPERATOR_THEMES[0]);
+
+  const [autoCheerEnabled, setAutoCheerEnabled] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('rei_zero_auto_cheer');
+      return saved === null ? true : saved === 'true';
+    }
+    return true;
+  });
+  const [selectedClipMode, setSelectedClipMode] = useState<CheerClipId | 'rotate'>('rotate');
+  const [lastManeuverEvent, setLastManeuverEvent] = useState<CheerTriggerEvent | null>(null);
+  const [cheerCount, setCheerCount] = useState<number>(0);
+  const cheerRotationIdxRef = useRef<number>(0);
+  const lastAutoCheerAtRef = useRef<number>(0);
+  const autoCheerEnabledRef = useRef<boolean>(autoCheerEnabled);
+  autoCheerEnabledRef.current = autoCheerEnabled;
+  const selectedClipModeRef = useRef<CheerClipId | 'rotate'>(selectedClipMode);
+  selectedClipModeRef.current = selectedClipMode;
+
+  const handleToggleAutoCheer = useCallback(() => {
+    setAutoCheerEnabled((prev) => {
+      const next = !prev;
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('rei_zero_auto_cheer', String(next));
+      }
+      if (next) {
+        sounds.unlockAudio();
+      }
+      return next;
+    });
+  }, []);
 
   const handleVolumeChange = (newVol: number) => {
     setVolume(newVol);
@@ -467,6 +526,8 @@ export default function App() {
   const finalizedRoundSetRef = useRef<Set<string>>(new Set());
   const activeBetForRoundRef = useRef<number>(betAmount);
   const finishFallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const podiumOpenTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const celebrationOpenTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastLocalBetChangeAtRef = useRef<number>(0);
   const serverHumansCountRef = useRef<number>(1);
   const [raceSeed, setRaceSeed] = useState<number | null>(null);
@@ -534,6 +595,7 @@ export default function App() {
       betAmount?: number;
       sessionStatus?: 'normal' | 'investigating';
       isSpectating?: boolean;
+      telemetryUpdatedAt?: number;
     }>;
   } | null>(null);
   const applyServerRoomStateRef = useRef<((forceCompetitorSync?: boolean) => void) | null>(null);
@@ -577,6 +639,7 @@ export default function App() {
         betAmount?: number;
         sessionStatus?: 'normal' | 'investigating';
         isSpectating?: boolean;
+        telemetryUpdatedAt?: number;
       }>;
     };
     raceRound: number;
@@ -1285,6 +1348,19 @@ export default function App() {
       cancelAnimationFrame(countdownRafRef.current);
       countdownRafRef.current = null;
     }
+    if (podiumOpenTimerRef.current) {
+      clearTimeout(podiumOpenTimerRef.current);
+      podiumOpenTimerRef.current = null;
+    }
+    if (celebrationOpenTimerRef.current) {
+      clearTimeout(celebrationOpenTimerRef.current);
+      celebrationOpenTimerRef.current = null;
+    }
+    if (launchTransitionTimerRef.current) {
+      clearTimeout(launchTransitionTimerRef.current);
+      launchTransitionTimerRef.current = null;
+    }
+    setShowStartToRunTransition(false);
   }, []);
 
   useEffect(() => {
@@ -1563,7 +1639,11 @@ export default function App() {
       if (spectatedOutcome) {
         setUserRank(1);
         setLastPayout(0);
-        setShowPodium(true);
+        if (podiumOpenTimerRef.current) clearTimeout(podiumOpenTimerRef.current);
+        podiumOpenTimerRef.current = setTimeout(() => {
+          podiumOpenTimerRef.current = null;
+          setShowPodium(true);
+        }, 220);
         return;
       }
 
@@ -1579,16 +1659,24 @@ export default function App() {
         sounds.playTopThreeCelebration(rank);
       }
 
+      if (celebrationOpenTimerRef.current) {
+        clearTimeout(celebrationOpenTimerRef.current);
+        celebrationOpenTimerRef.current = null;
+      }
       if (rank === 1 || rank === 2 || rank === 3) {
         const nextStreak = top3StreakRef.current + 1;
         top3StreakRef.current = nextStreak;
         setTop3Streak(nextStreak);
         localStorage.setItem('rei_zero_top3_streak', nextStreak.toString());
-        setTop3Celebration({
+        const celebrationPayload = {
           key: Date.now(),
-          rank,
+          rank: rank as 1 | 2 | 3,
           streak: nextStreak,
-        });
+        };
+        celebrationOpenTimerRef.current = setTimeout(() => {
+          celebrationOpenTimerRef.current = null;
+          setTop3Celebration(celebrationPayload);
+        }, 520);
       } else {
         top3StreakRef.current = 0;
         setTop3Streak(0);
@@ -1596,7 +1684,11 @@ export default function App() {
         setTop3Celebration(null);
       }
 
-      setShowPodium(true);
+      if (podiumOpenTimerRef.current) clearTimeout(podiumOpenTimerRef.current);
+      podiumOpenTimerRef.current = setTimeout(() => {
+        podiumOpenTimerRef.current = null;
+        setShowPodium(true);
+      }, 220);
 
       const entry: RoundHistory = {
         id: Date.now().toString(),
@@ -1686,18 +1778,28 @@ export default function App() {
       const act = (snap?.action ?? (p.action as Competitor['action'])) || 'running';
       const jumpVal = snap?.jumpY ?? Number(p.jumpY || 0);
 
-      remotePlayersRef.current.set(p.id, {
-        playerId: p.id,
-        progressDistance: dist,
-        lane: laneNum,
-        targetLane: targetLaneNum,
-        laneX: laneXVal,
-        action: act,
-        jumpY: jumpVal,
-        stumbling: Boolean(snap?.stumbling ?? p.stumbling),
-        finished: Boolean(snap?.finished ?? p.finished),
-        updatedAt: snap?.updatedAt || Date.now(),
-      });
+      const hasRealTelemetry =
+        Boolean(snap) ||
+        (p.telemetryUpdatedAt ?? 0) > 0 ||
+        dist > 0 ||
+        typeof p.laneX === 'number' ||
+        jumpVal > 0 ||
+        Boolean(p.stumbling) ||
+        Boolean(p.finished);
+      if (hasRealTelemetry) {
+        remotePlayersRef.current.set(p.id, {
+          playerId: p.id,
+          progressDistance: dist,
+          lane: laneNum,
+          targetLane: targetLaneNum,
+          laneX: laneXVal,
+          action: act,
+          jumpY: jumpVal,
+          stumbling: Boolean(snap?.stumbling ?? p.stumbling),
+          finished: Boolean(snap?.finished ?? p.finished),
+          updatedAt: snap?.updatedAt || Date.now(),
+        });
+      }
 
       spectatorList.push({
         id: p.id,
@@ -2006,6 +2108,10 @@ export default function App() {
       }
       if (!isLocalRoomHost) {
         setRoomNotice(mpStrings.onlyHostCanStart);
+        return;
+      }
+      if (!serverRoomConnected && (isAutoMatchRef.current || viaInviteRef.current)) {
+        setWsReconnectNonce((n) => n + 1);
         return;
       }
       if (
@@ -2341,6 +2447,53 @@ export default function App() {
     });
   }, []);
 
+  useEffect(() => {
+    if (status === 'starting') {
+      setCheerCount(0);
+      setLastManeuverEvent(null);
+      cheerRotationIdxRef.current = 0;
+      lastAutoCheerAtRef.current = 0;
+    }
+  }, [status, roundNonce]);
+
+  const handleSuccessfulManeuver = useCallback(
+    (maneuver: 'jump' | 'slide', obstacleId: string) => {
+      const now = Date.now();
+      if (now - lastAutoCheerAtRef.current < 420) return;
+      lastAutoCheerAtRef.current = now;
+
+      const mode = selectedClipModeRef.current;
+      let clipId: CheerClipId;
+      if (mode === 'rotate') {
+        const idx = cheerRotationIdxRef.current % CHEER_CLIP_ORDER.length;
+        clipId = CHEER_CLIP_ORDER[idx];
+        cheerRotationIdxRef.current = idx + 1;
+      } else {
+        clipId = mode;
+      }
+
+      if (autoCheerEnabledRef.current) {
+        sounds.playCheerClip(clipId, 0.92);
+      }
+
+      setCheerCount((prev) => prev + 1);
+      setLastManeuverEvent({
+        id: now + Math.random(),
+        maneuver,
+        clipId,
+        obstacleId,
+      });
+    },
+    []
+  );
+
+  const handleManualCheerTrigger = useCallback((clipId: CheerClipId) => {
+    sounds.unlockAudio();
+    sounds.playCheerClip(clipId, 1);
+    setSelectedClipMode(clipId);
+    setCheerCount((prev) => prev + 1);
+  }, []);
+
   const handleClaimDailyMission = useCallback(
     (missionId: string) => {
       const mission = DAILY_MISSIONS.find((m) => m.id === missionId);
@@ -2559,21 +2712,6 @@ export default function App() {
       })
         .then((r) => r.ok && setServerRoomConnected(true))
         .catch(() => setServerRoomConnected(false));
-
-      const ws = roomWsRef.current;
-      if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(
-          JSON.stringify({
-            type: 'room:update-config',
-            roomCode: normalizedConfig.code,
-            title: normalizedConfig.title,
-            maxPlayers: normalizedConfig.maxPlayers,
-            betAmount: normalizedConfig.betAmount,
-            fillWithBots: normalizedConfig.fillWithBots,
-            accessMode: normalizedConfig.accessMode,
-          })
-        );
-      }
     }
   };
   handleCreateRoomRef.current = handleCreateRoom;
@@ -3213,6 +3351,7 @@ export default function App() {
       betAmount?: number;
       sessionStatus?: 'normal' | 'investigating';
       isSpectating?: boolean;
+      telemetryUpdatedAt?: number;
     };
 
     type ServerRoomPayload = {
@@ -3254,49 +3393,66 @@ export default function App() {
         serverRaceStartAtRef.current = nextServerStart;
       }
 
-      if (nextServerRaceStatus === 'running' || nextServerRaceStatus === 'starting') {
+      if (nextServerRaceStatus === 'running') {
         const nowSyncMs = Date.now();
         const wsIsOpen = roomWsRef.current?.readyState === WebSocket.OPEN;
         room.participants.forEach((p) => {
           if (p.id === myId || p.isSpectating || p.connected === false) return;
           const existing = remotePlayersRef.current.get(p.id);
           const serverDist = Number(p.progressDistance || 0);
-          if (
+          const hasRealServerTelemetry =
+            (p.telemetryUpdatedAt ?? 0) > 0 ||
+            serverDist > 0 ||
+            typeof p.laneX === 'number' ||
+            (p.jumpY ?? 0) > 0 ||
+            Boolean(p.stumbling) ||
+            Boolean(p.finished) ||
+            Boolean(p.action && p.action !== 'running');
+          if (!hasRealServerTelemetry) return;
+
+          const pLane = (typeof p.lane === 'number'
+            ? Math.max(0, Math.min(4, p.lane))
+            : existing?.lane ?? 1) as Lane;
+          const pTarget = (typeof p.targetLane === 'number'
+            ? Math.max(0, Math.min(4, p.targetLane))
+            : existing?.targetLane ?? pLane) as Lane;
+          const nextLaneX =
+            typeof p.laneX === 'number' ? p.laneX : existing?.laneX ?? LANE_CENTERS[pTarget];
+          const nextProgress = Math.max(existing?.progressDistance ?? 0, serverDist);
+          const nextAction =
+            (p.action as RemoteRunnerSnapshot['action']) || existing?.action || 'running';
+          const nextJumpY = typeof p.jumpY === 'number' ? p.jumpY : existing?.jumpY ?? 0;
+          const nextStumbling =
+            typeof p.stumbling === 'boolean' ? p.stumbling : Boolean(existing?.stumbling);
+          const nextFinished =
+            typeof p.finished === 'boolean' ? p.finished : Boolean(existing?.finished);
+          const hasTelemetryChanged =
             !existing ||
-            !wsIsOpen ||
-            nowSyncMs - existing.updatedAt > 900 ||
-            serverDist > existing.progressDistance
-          ) {
-            const pLane = (typeof p.lane === 'number'
-              ? Math.max(0, Math.min(4, p.lane))
-              : existing?.lane ?? 1) as Lane;
-            const pTarget = (typeof p.targetLane === 'number'
-              ? Math.max(0, Math.min(4, p.targetLane))
-              : existing?.targetLane ?? pLane) as Lane;
-            const nextLaneX =
-              typeof p.laneX === 'number' ? p.laneX : existing?.laneX ?? LANE_CENTERS[pTarget];
-            const nextProgress = Math.max(existing?.progressDistance ?? 0, serverDist);
-            const hasTelemetryChanged =
-              !existing ||
-              nextProgress !== existing.progressDistance ||
-              pLane !== existing.lane ||
-              nextLaneX !== existing.laneX;
+            nextProgress !== existing.progressDistance ||
+            pLane !== existing.lane ||
+            pTarget !== existing.targetLane ||
+            nextLaneX !== existing.laneX ||
+            nextAction !== existing.action ||
+            nextJumpY !== existing.jumpY ||
+            nextStumbling !== existing.stumbling ||
+            nextFinished !== existing.finished;
+
+          if (!existing || (!wsIsOpen && hasTelemetryChanged) || serverDist > existing.progressDistance) {
             const nextSnapshot: RemoteRunnerSnapshot = {
               playerId: p.id,
               progressDistance: nextProgress,
               lane: pLane,
               targetLane: pTarget,
               laneX: nextLaneX,
-              action:
-                (p.action as RemoteRunnerSnapshot['action']) || existing?.action || 'running',
-              jumpY: typeof p.jumpY === 'number' ? p.jumpY : existing?.jumpY ?? 0,
-              stumbling: typeof p.stumbling === 'boolean' ? p.stumbling : Boolean(existing?.stumbling),
-              finished: typeof p.finished === 'boolean' ? p.finished : Boolean(existing?.finished),
+              action: nextAction,
+              jumpY: nextJumpY,
+              stumbling: nextStumbling,
+              finished: nextFinished,
               updatedAt: nowSyncMs,
             };
             remotePlayersRef.current.set(p.id, nextSnapshot);
 
-            if (nextServerRaceStatus === 'running' && !wsIsOpen && hasTelemetryChanged) {
+            if (!wsIsOpen && hasTelemetryChanged) {
               const validation = telemetryValidatorRef.current.inspectTelemetry(
                 p.id,
                 p.name || p.id.slice(0, 10),
@@ -3339,18 +3495,19 @@ export default function App() {
       const meOnServer =
         activeServerHumans.find((p) => p.id === myId) ||
         room.participants.find((p) => p.id === myId);
-      if (room.creatorId && room.creatorId === myId) {
+      const authoritativeLeaderId = room.creatorId || room.hostId;
+      if (authoritativeLeaderId && authoritativeLeaderId === myId) {
         isRoomCreatorRef.current = true;
         viaInviteRef.current = false;
         markCreatedRoomSession(room.code || roomConfigRef.current.code, myId);
+      } else if (authoritativeLeaderId && authoritativeLeaderId !== myId) {
+        isRoomCreatorRef.current = false;
       }
-      const localIsHost = room.creatorId
-        ? room.creatorId === myId
+      const localIsHost = authoritativeLeaderId
+        ? authoritativeLeaderId === myId
         : meOnServer
         ? Boolean(meOnServer.isHost)
-        : room.hostId
-        ? room.hostId === myId
-        : isRoomCreatorRef.current && !viaInviteRef.current;
+        : false;
       setIsLocalRoomHost(localIsHost);
       serverHumansCountRef.current = activeServerHumans.filter((p) => p.isSpectating !== true).length;
 
@@ -3864,6 +4021,9 @@ export default function App() {
             bestRttRef.current = Math.min(bestRttRef.current, rtt);
             serverClockOffsetRef.current = msg.serverTime - (sentAt + rtt * 0.5);
             hasCalibratedClockRef.current = true;
+            if (statusRef.current === 'starting' && serverRaceStartAtRef.current) {
+              setSyncedRaceStartAt(serverRaceStartAtRef.current - serverClockOffsetRef.current);
+            }
           }
           const nextRttMs = Number.isFinite(bestRttRef.current)
             ? Math.round(bestRttRef.current)
@@ -4913,32 +5073,80 @@ export default function App() {
 
           <VoiceSpeakerOverlay status={status} lobbyOpen={lobbyOpen} />
           <VoiceChatPanel variant="compact" roomCode={roomConfig.code} />
-          <GameCanvas
+          <div className="relative w-full max-w-[520px] rounded-2xl overflow-hidden">
+            <GameCanvas
+              status={status}
+              countdownValue={countdownValue}
+              elapsedSeconds={elapsedSeconds}
+              competitors={competitors}
+              viewMode={viewMode}
+              timeMode={timeMode}
+              onFinish={handleRaceFinish}
+              onCoinCollected={handleCoinCollected}
+              onSuccessfulManeuver={handleSuccessfulManeuver}
+              onTimeUpdate={(sec) => setElapsedSeconds(sec)}
+              onCompetitorsProgress={isSpectating ? setLiveCanvasRunners : undefined}
+              onRankUpdate={(rank) => setUserRank(rank)}
+              onRestart={handleReturnToLobby}
+              roundNonce={roundNonce}
+              pause3d={showPodium || lobbyOpen || showTrackQr || spectatorOverviewOpen || status === 'completed'}
+              isDemo={isDemo}
+              betAmountKz={betAmount}
+              raceSeed={raceSeed}
+              syncedRaceStartAt={syncedRaceStartAt}
+              remotePlayersRef={remotePlayersRef}
+              onLocalRaceTelemetry={handleLocalRaceTelemetry}
+              isSpectating={isSpectating}
+              spectatedRunnerId={spectatedRunnerId}
+              onSelectSpectatedRunner={setSpectatedRunnerId}
+              onExitSpectator={handleExitSpectatorMode}
+              onOpenSpectatorOverview={() => setSpectatorOverviewOpen(true)}
+            />
+            <AnimatePresence>
+              {showStartToRunTransition && (
+                <motion.div
+                  key="start-to-run-transition-overlay"
+                  data-testid="start-to-run-transition-overlay"
+                  aria-hidden="true"
+                  initial={
+                    shouldReduceMotion
+                      ? { opacity: 0.45 }
+                      : {
+                          opacity: 0.78,
+                          backdropFilter: 'blur(8px)',
+                          scale: 1.03,
+                        }
+                  }
+                  animate={
+                    shouldReduceMotion
+                      ? { opacity: 0 }
+                      : {
+                          opacity: 0,
+                          backdropFilter: 'blur(0px)',
+                          scale: 1,
+                        }
+                  }
+                  exit={{ opacity: 0 }}
+                  transition={{
+                    duration: shouldReduceMotion ? 0.16 : 0.48,
+                    ease: [0.22, 1, 0.36, 1],
+                  }}
+                  className="pointer-events-none absolute inset-0 z-30 rounded-2xl bg-[radial-gradient(circle_at_50%_46%,rgba(245,158,11,0.22)_0%,rgba(9,9,11,0.58)_60%,rgba(9,9,11,0.82)_100%)]"
+                />
+              )}
+            </AnimatePresence>
+          </div>
+
+          <RaceSoundboard
             status={status}
-            countdownValue={countdownValue}
-            elapsedSeconds={elapsedSeconds}
-            competitors={competitors}
-            viewMode={viewMode}
-            timeMode={timeMode}
-            onFinish={handleRaceFinish}
-            onCoinCollected={handleCoinCollected}
-            onTimeUpdate={(sec) => setElapsedSeconds(sec)}
-            onCompetitorsProgress={isSpectating ? setLiveCanvasRunners : undefined}
-            onRankUpdate={(rank) => setUserRank(rank)}
-            onRestart={handleReturnToLobby}
-            roundNonce={roundNonce}
-            pause3d={showPodium || lobbyOpen || showTrackQr || spectatorOverviewOpen}
-            isDemo={isDemo}
-            betAmountKz={betAmount}
-            raceSeed={raceSeed}
-            syncedRaceStartAt={syncedRaceStartAt}
-            remotePlayersRef={remotePlayersRef}
-            onLocalRaceTelemetry={handleLocalRaceTelemetry}
-            isSpectating={isSpectating}
-            spectatedRunnerId={spectatedRunnerId}
-            onSelectSpectatedRunner={setSpectatedRunnerId}
-            onExitSpectator={handleExitSpectatorMode}
-            onOpenSpectatorOverview={() => setSpectatorOverviewOpen(true)}
+            soundEnabled={soundEnabled && volume > 0}
+            lastManeuverEvent={lastManeuverEvent}
+            autoCheerEnabled={autoCheerEnabled}
+            onToggleAutoCheer={handleToggleAutoCheer}
+            selectedClipMode={selectedClipMode}
+            onSelectClipMode={setSelectedClipMode}
+            onManualTrigger={handleManualCheerTrigger}
+            cheerCount={cheerCount}
           />
         </section>
 

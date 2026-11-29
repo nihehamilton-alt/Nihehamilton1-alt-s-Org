@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { Competitor } from '../types/game';
 import { useI18n } from '../contexts/I18nContext';
@@ -21,18 +20,14 @@ const _tmpVecC = new THREE.Vector3();
 const _tmpQuatA = new THREE.Quaternion();
 const _tmpQuatB = new THREE.Quaternion();
 
-function detectSoftwareWebGL(): boolean {
+function isSoftwareContext(gl: WebGLRenderingContext | WebGL2RenderingContext): boolean {
   try {
-    const probeCanvas = document.createElement('canvas');
-    const gl = probeCanvas.getContext('webgl2') || probeCanvas.getContext('webgl');
-    if (!gl) return true;
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
     const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
     const rendererStr = String(gl.getParameter(param) || '');
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
     return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(rendererStr);
   } catch {
-    return true;
+    return false;
   }
 }
 
@@ -107,20 +102,20 @@ function buildRoyalCrown3D(bag: DisposablesBag): THREE.Group {
 
   const goldMat = trackMat(
     bag,
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: 0xfacc15,
-      metalness: 0.92,
-      roughness: 0.16,
-      clearcoat: 0.65,
-      clearcoatRoughness: 0.15,
+      metalness: 0.78,
+      roughness: 0.22,
+      emissive: 0x422006,
+      emissiveIntensity: 0.22,
     })
   );
   const darkGoldMat = trackMat(
     bag,
     new THREE.MeshStandardMaterial({
       color: 0xb45309,
-      metalness: 0.85,
-      roughness: 0.25,
+      metalness: 0.74,
+      roughness: 0.3,
     })
   );
   const velvetMat = trackMat(
@@ -133,23 +128,22 @@ function buildRoyalCrown3D(bag: DisposablesBag): THREE.Group {
   );
   const rubyMat = trackMat(
     bag,
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: 0xdc2626,
-      emissive: 0x450a0a,
-      emissiveIntensity: 0.45,
-      roughness: 0.1,
-      metalness: 0.1,
-      clearcoat: 1,
+      emissive: 0x7f1d1d,
+      emissiveIntensity: 0.55,
+      roughness: 0.16,
+      metalness: 0.15,
     })
   );
   const sapphireMat = trackMat(
     bag,
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: 0x38bdf8,
       emissive: 0x0c4a6e,
-      emissiveIntensity: 0.35,
-      roughness: 0.1,
-      clearcoat: 1,
+      emissiveIntensity: 0.45,
+      roughness: 0.18,
+      metalness: 0.15,
     })
   );
 
@@ -212,19 +206,20 @@ function buildRoyalThrone3D(bag: DisposablesBag, maxAnisotropy: number): THREE.G
 
   const goldMat = trackMat(
     bag,
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: 0xfacc15,
-      metalness: 0.9,
-      roughness: 0.18,
-      clearcoat: 0.5,
+      metalness: 0.78,
+      roughness: 0.24,
+      emissive: 0x422006,
+      emissiveIntensity: 0.2,
     })
   );
   const bronzeGoldMat = trackMat(
     bag,
     new THREE.MeshStandardMaterial({
       color: 0xb45309,
-      metalness: 0.82,
-      roughness: 0.28,
+      metalness: 0.72,
+      roughness: 0.32,
     })
   );
   const velvetMat = trackMat(
@@ -239,18 +234,18 @@ function buildRoyalThrone3D(bag: DisposablesBag, maxAnisotropy: number): THREE.G
     bag,
     new THREE.MeshStandardMaterial({
       color: 0x18181b,
-      roughness: 0.36,
+      roughness: 0.38,
       metalness: 0.22,
     })
   );
   const rubyMat = trackMat(
     bag,
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: 0xe11d48,
-      emissive: 0x4c0519,
-      emissiveIntensity: 0.35,
-      roughness: 0.12,
-      clearcoat: 1,
+      emissive: 0x7f1d1d,
+      emissiveIntensity: 0.45,
+      roughness: 0.18,
+      metalness: 0.15,
     })
   );
 
@@ -404,7 +399,7 @@ function buildHumanRunner3D(
   );
   const accentMat = trackMat(
     bag,
-    new THREE.MeshPhysicalMaterial({ color: options.jacketAccent, metalness: 0.8, roughness: 0.22, clearcoat: 0.4 })
+    new THREE.MeshStandardMaterial({ color: options.jacketAccent, metalness: 0.72, roughness: 0.26 })
   );
   const shirtMat = trackMat(bag, new THREE.MeshStandardMaterial({ color: options.shirt, roughness: 0.72 }));
   const pantsMat = trackMat(bag, new THREE.MeshStandardMaterial({ color: options.pants, roughness: 0.75 }));
@@ -722,19 +717,20 @@ function buildChampionPedestal3D(bag: DisposablesBag, maxAnisotropy: number): TH
 
   const emeraldMat = trackMat(
     bag,
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: 0x065f46,
-      roughness: 0.28,
+      roughness: 0.32,
       metalness: 0.22,
-      clearcoat: 0.55,
     })
   );
   const goldMat = trackMat(
     bag,
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: 0xfacc15,
-      metalness: 0.9,
-      roughness: 0.16,
+      metalness: 0.78,
+      roughness: 0.22,
+      emissive: 0x422006,
+      emissiveIntensity: 0.18,
     })
   );
 
@@ -820,13 +816,12 @@ export const CoronationCeremony: React.FC<CoronationCeremonyProps> = ({
     if (!container) return;
 
     const bag: DisposablesBag = { geometries: [], materials: [], textures: [] };
-    const isSoftwareGl = detectSoftwareWebGL();
 
     let renderer: THREE.WebGLRenderer | null = null;
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: !isSoftwareGl,
-        powerPreference: 'high-performance',
+        antialias: true,
+        powerPreference: 'default',
         alpha: false,
       });
     } catch {
@@ -835,16 +830,16 @@ export const CoronationCeremony: React.FC<CoronationCeremonyProps> = ({
       return;
     }
 
+    const isSoftwareGl = isSoftwareContext(renderer.getContext());
     const width = Math.max(container.clientWidth || 560, 280);
     const height = Math.max(container.clientHeight || 260, 220);
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
+    renderer.toneMappingExposure = 1.22;
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setSize(width, height);
-    renderer.shadowMap.enabled = !isSoftwareGl;
-    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.enabled = false;
 
     const canvasEl = renderer.domElement;
     canvasEl.style.width = '100%';
@@ -856,45 +851,32 @@ export const CoronationCeremony: React.FC<CoronationCeremonyProps> = ({
     const scene = new THREE.Scene();
     const bgHex = 0x0b080d;
     scene.background = new THREE.Color(bgHex);
-    scene.fog = new THREE.FogExp2(bgHex, 0.055);
+    scene.fog = new THREE.FogExp2(bgHex, 0.05);
 
-    const roomEnv = new RoomEnvironment();
-    const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    const envTarget = pmremGenerator.fromScene(roomEnv, 0.04);
-    scene.environment = envTarget.texture;
-    roomEnv.dispose();
-    pmremGenerator.dispose();
-
-    const maxAnisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+    const maxAnisotropy = Math.min(2, renderer.capabilities.getMaxAnisotropy());
 
     const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 45);
     camera.position.set(0.0, 2.22, 6.15);
     camera.lookAt(0.0, 1.12, 0);
 
-    // Iluminação 3 pontos quente/fria equilibrada
-    const hemiLight = new THREE.HemisphereLight(0xfde68a, 0x1e1b2e, 0.72);
+    // Iluminação 3 pontos + luz real dourada sem PMREM bake bloqueante
+    const ambientLight = new THREE.AmbientLight(0xfff3d6, 0.58);
+    scene.add(ambientLight);
+
+    const hemiLight = new THREE.HemisphereLight(0xfde68a, 0x261f3a, 0.92);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfff1d6, 2.1);
+    const keyLight = new THREE.DirectionalLight(0xfff4dd, 2.05);
     keyLight.position.set(3.2, 5.5, 4.2);
-    if (!isSoftwareGl) {
-      keyLight.castShadow = true;
-      keyLight.shadow.mapSize.width = 512;
-      keyLight.shadow.mapSize.height = 512;
-      keyLight.shadow.camera.near = 0.5;
-      keyLight.shadow.camera.far = 18;
-      keyLight.shadow.camera.left = -4.5;
-      keyLight.shadow.camera.right = 4.5;
-      keyLight.shadow.camera.top = 4;
-      keyLight.shadow.camera.bottom = -2;
-      keyLight.shadow.bias = -0.0005;
-      keyLight.shadow.normalBias = 0.02;
-    }
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0xf59e0b, 1.15);
+    const rimLight = new THREE.DirectionalLight(0xf59e0b, 1.25);
     rimLight.position.set(-3.8, 3.8, -3.5);
     scene.add(rimLight);
+
+    const crownGlowLight = new THREE.PointLight(0xfacc15, 1.35, 9, 1.5);
+    crownGlowLight.position.set(0.2, 2.6, 1.6);
+    scene.add(crownGlowLight);
 
     // Chão do Salão Real + Tapete Vermelho + Bordas Douradas
     const floorMesh = new THREE.Mesh(
@@ -903,13 +885,12 @@ export const CoronationCeremony: React.FC<CoronationCeremonyProps> = ({
         bag,
         new THREE.MeshStandardMaterial({
           color: 0x111015,
-          roughness: 0.42,
+          roughness: 0.45,
           metalness: 0.18,
         })
       )
     );
     floorMesh.rotation.x = -Math.PI / 2;
-    floorMesh.receiveShadow = true;
     scene.add(floorMesh);
 
     const carpetMesh = new THREE.Mesh(
@@ -917,13 +898,12 @@ export const CoronationCeremony: React.FC<CoronationCeremonyProps> = ({
       trackMat(bag, new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.88 }))
     );
     carpetMesh.position.set(0, 0.015, 0);
-    carpetMesh.receiveShadow = true;
     scene.add(carpetMesh);
 
     [-1.04, 1.04].forEach((zBorder) => {
       const trim = new THREE.Mesh(
         trackGeo(bag, new THREE.BoxGeometry(6.84, 0.028, 0.06)),
-        trackMat(bag, new THREE.MeshPhysicalMaterial({ color: 0xfacc15, metalness: 0.88, roughness: 0.2 }))
+        trackMat(bag, new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.78, roughness: 0.24 }))
       );
       trim.position.set(0, 0.022, zBorder);
       scene.add(trim);
@@ -1019,11 +999,6 @@ export const CoronationCeremony: React.FC<CoronationCeremonyProps> = ({
     // 5. COROA REAL EM 3D
     const crownGroup = buildRoyalCrown3D(bag);
     scene.add(crownGroup);
-
-    // Pré-aquece shaders apenas em GPUs reais
-    if (!isSoftwareGl) {
-      renderer.compile(scene, camera);
-    }
 
     const smoothstep = (e0: number, e1: number, x: number): number => {
       const u = THREE.MathUtils.clamp((x - e0) / Math.max(0.0001, e1 - e0), 0, 1);
@@ -1312,13 +1287,44 @@ export const CoronationCeremony: React.FC<CoronationCeremonyProps> = ({
       }
     };
 
+    let startDelayId: ReturnType<typeof setTimeout> | null = null;
+    let frameId = 0;
+    let isDisposed = false;
+    let loopRunning = false;
+    let lastTickPerfMs = 0;
+
+    const renderStaticFrame = () => {
+      if (isDisposed || !renderer) return;
+      renderer.render(scene, camera);
+    };
+
+    const scheduleNextFrame = () => {
+      if (isDisposed || !loopRunning) return;
+      if (isSoftwareGl) {
+        frameId = window.setTimeout(tick, 45);
+      } else {
+        frameId = window.requestAnimationFrame(tick);
+      }
+    };
+
+    const startAnimationLoop = () => {
+      if (isDisposed || loopRunning) return;
+      loopRunning = true;
+      lastTickPerfMs = performance.now();
+      scheduleNextFrame();
+    };
+
     const setCrownToWinnerFinal = () => {
-      animElapsed = 4.4;
+      animElapsed = 4.45;
       lastStageEmitted = 4;
       stageRef.current = 4;
+      loopRunning = false;
+      window.cancelAnimationFrame(frameId);
+      window.clearTimeout(frameId);
       setStage(4);
       setIsSkipped(true);
-      applyPoseAtElapsed(4.4);
+      applyPoseAtElapsed(4.45);
+      renderStaticFrame();
 
       if (!finishCalled) {
         finishCalled = true;
@@ -1336,6 +1342,10 @@ export const CoronationCeremony: React.FC<CoronationCeremonyProps> = ({
         setIsSkipped(false);
         setStage(0);
         applyPoseAtElapsed(0);
+        renderStaticFrame();
+        if (!prefersReducedMotion) {
+          startAnimationLoop();
+        }
       },
       skip: () => {
         setCrownToWinnerFinal();
@@ -1346,41 +1356,18 @@ export const CoronationCeremony: React.FC<CoronationCeremonyProps> = ({
       setCrownToWinnerFinal();
     } else {
       applyPoseAtElapsed(0);
+      renderStaticFrame();
     }
 
-    const timer = new THREE.Timer();
-    timer.connect(document);
-    let frameId = 0;
-    let isDisposed = false;
-
-    const afterDraw = (cb: () => void) => {
-      if (isDisposed || !renderer) return;
-      const gl = renderer.getContext() as WebGL2RenderingContext;
-      if (typeof gl.fenceSync !== 'function') {
-        frameId = window.setTimeout(cb, 80);
-        return;
-      }
-      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-      gl.flush();
-      const poll = () => {
-        if (isDisposed) return;
-        const status = sync ? gl.getSyncParameter(sync, gl.SYNC_STATUS) : gl.SIGNALED;
-        if (status === gl.UNSIGNALED) {
-          frameId = window.setTimeout(poll, 5);
-        } else {
-          if (sync) gl.deleteSync(sync);
-          frameId = window.setTimeout(cb, 80);
-        }
-      };
-      frameId = window.setTimeout(poll, 5);
-    };
-
     const tick = () => {
-      if (isDisposed || !renderer) return;
+      if (isDisposed || !renderer || !loopRunning) return;
 
-      timer.update();
-      const dt = Math.min(timer.getDelta(), 0.12);
-      if (!prefersReducedMotion) {
+      const nowMs = performance.now();
+      const rawDt = lastTickPerfMs > 0 ? (nowMs - lastTickPerfMs) / 1000 : 0.016;
+      lastTickPerfMs = nowMs;
+
+      if (!document.hidden && !prefersReducedMotion) {
+        const dt = Math.min(Math.max(rawDt, 0), isSoftwareGl ? 0.075 : 0.033);
         animElapsed = Math.min(4.45, animElapsed + dt);
       }
 
@@ -1403,17 +1390,24 @@ export const CoronationCeremony: React.FC<CoronationCeremonyProps> = ({
       }
 
       applyPoseAtElapsed(animElapsed);
-
       renderer.render(scene, camera);
 
-      if (isSoftwareGl) {
-        afterDraw(tick);
-      } else {
-        frameId = window.requestAnimationFrame(tick);
+      // Para o loop automaticamente quando a coroação conclui para libertar 100% da GPU
+      if (animElapsed >= 4.45 && finishCalled) {
+        loopRunning = false;
+        return;
       }
+
+      scheduleNextFrame();
     };
 
-    tick();
+    if (!prefersReducedMotion) {
+      // Aguarda a entrada do modal estabilizar (150ms) para iniciar o movimento 3D sem saltos
+      startDelayId = setTimeout(() => {
+        startDelayId = null;
+        startAnimationLoop();
+      }, 150);
+    }
 
     let lastObservedW = width;
     let lastObservedH = height;
@@ -1429,6 +1423,7 @@ export const CoronationCeremony: React.FC<CoronationCeremonyProps> = ({
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h, false);
+      renderStaticFrame();
     };
 
     const resizeObserver =
@@ -1439,6 +1434,8 @@ export const CoronationCeremony: React.FC<CoronationCeremonyProps> = ({
     const onContextLost = (e: Event) => {
       e.preventDefault();
       isDisposed = true;
+      loopRunning = false;
+      if (startDelayId) clearTimeout(startDelayId);
       window.cancelAnimationFrame(frameId);
       window.clearTimeout(frameId);
       setWebglFailed(true);
@@ -1447,7 +1444,8 @@ export const CoronationCeremony: React.FC<CoronationCeremonyProps> = ({
 
     return () => {
       isDisposed = true;
-      timer.dispose();
+      loopRunning = false;
+      if (startDelayId) clearTimeout(startDelayId);
       window.cancelAnimationFrame(frameId);
       window.clearTimeout(frameId);
       resizeObserver?.disconnect();
@@ -1457,7 +1455,6 @@ export const CoronationCeremony: React.FC<CoronationCeremonyProps> = ({
       bag.geometries.forEach((g) => g.dispose());
       bag.materials.forEach((m) => m.dispose());
       bag.textures.forEach((tx) => tx.dispose());
-      envTarget.dispose();
       renderer?.dispose();
       container.innerHTML = '';
     };

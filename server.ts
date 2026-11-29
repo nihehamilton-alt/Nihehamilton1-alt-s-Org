@@ -50,6 +50,7 @@ interface RoomParticipant {
   sessionStatus?: 'normal' | 'investigating';
   isSpectating?: boolean;
   joinedViaInvite?: boolean;
+  telemetryUpdatedAt?: number;
 }
 
 type TelemetryAnomalyReason = 'impossible-speed' | 'lane-switch-flood' | 'position-teleport';
@@ -184,15 +185,45 @@ function saveDb(db: ServerDatabase): void {
   }
 }
 
+function promoteNextLeaderIfNeeded(room: ServerRoom, previousLeaderId?: string): void {
+  if (room.participants.length === 0) {
+    if (previousLeaderId || room.accessMode === 'random') {
+      room.creatorId = undefined;
+      room.hostId = undefined;
+    }
+    return;
+  }
+  const activeLeaderId = room.creatorId || room.hostId;
+  const leaderStillPresent = Boolean(
+    activeLeaderId && room.participants.some((p) => p.id === activeLeaderId)
+  );
+  if (leaderStillPresent) return;
+  // Só transfere liderança se o líder anterior realmente saiu/foi removido
+  if (previousLeaderId || activeLeaderId) {
+    const nextLeader =
+      room.participants.find((p) => p.connected !== false) || room.participants[0];
+    if (nextLeader) {
+      nextLeader.joinedViaInvite = false;
+      nextLeader.isHost = true;
+      room.creatorId = nextLeader.id;
+      room.hostId = nextLeader.id;
+      room.hostName = nextLeader.name || room.hostName;
+    }
+  }
+}
+
 // Limpeza de participantes inativos (nunca remove o criador da sala enquanto troca para WhatsApp/Instagram)
-function pruneRoomParticipants(room: ServerRoom): void {
+function pruneRoomParticipants(room: ServerRoom): boolean {
   const now = Date.now();
   const disconnectedCutoff = now - 45_000;
   const creatorDisconnectedCutoff = now - 30 * 60 * 1000;
   const idleCutoff = now - 15 * 60 * 1000;
+  const previousLeaderId = room.creatorId || room.hostId;
+  const beforeCount = room.participants.length;
   room.participants = room.participants.filter((p) => {
     const isCreatorOrLockedHost =
-      (room.creatorId && p.id === room.creatorId) || (!room.creatorId && p.id === room.hostId && room.accessMode === 'invite-only');
+      (room.creatorId && p.id === room.creatorId) ||
+      (!room.creatorId && p.id === room.hostId && room.accessMode === 'invite-only');
     if (p.connected === false) {
       return isCreatorOrLockedHost
         ? p.lastSeenAt >= creatorDisconnectedCutoff
@@ -200,6 +231,15 @@ function pruneRoomParticipants(room: ServerRoom): void {
     }
     return isCreatorOrLockedHost || p.isHost || p.lastSeenAt >= idleCutoff;
   });
+  const leaderWasRemoved =
+    Boolean(previousLeaderId) && !room.participants.some((p) => p.id === previousLeaderId);
+  if (leaderWasRemoved) {
+    promoteNextLeaderIfNeeded(room, previousLeaderId);
+  } else if (room.participants.length === 0 && room.accessMode === 'random') {
+    room.creatorId = undefined;
+    room.hostId = undefined;
+  }
+  return room.participants.length !== beforeCount || leaderWasRemoved;
 }
 
 const VALID_RACE_ACTIONS = new Set(['running', 'jumping', 'sliding', 'dashing', 'stumbling']);
@@ -459,7 +499,20 @@ async function startServer() {
     }
 
     if (room.creatorId) {
-      room.hostId = room.creatorId;
+      const creatorStillInRoom = room.participants.some((p) => p.id === room.creatorId);
+      if (creatorStillInRoom) {
+        room.hostId = room.creatorId;
+      } else if (room.accessMode === 'random') {
+        const nextLeader =
+          room.participants.find((p) => p.connected !== false) || room.participants[0];
+        if (nextLeader) {
+          nextLeader.joinedViaInvite = false;
+          room.creatorId = nextLeader.id;
+          room.hostId = nextLeader.id;
+        }
+      } else {
+        room.hostId = room.creatorId;
+      }
     } else {
       const currentHost = room.hostId
         ? room.participants.find((p) => p.id === room.hostId)
@@ -473,12 +526,13 @@ async function startServer() {
           const nonInviteFirst = room.participants.find((p) => !p.joinedViaInvite);
           const chosen = nonInviteFirst || room.participants[0];
           if (chosen) {
+            chosen.joinedViaInvite = false;
             room.creatorId = chosen.id;
             room.hostId = chosen.id;
           }
         }
       } else {
-        // Em salas privadas por convite, um convidado que entrou por link nunca pode assumir a liderança
+        // Em salas privadas por convite, um convidado que entrou por link nunca pode assumir a liderança enquanto aguarda o criador
         if (currentHost?.joinedViaInvite) {
           room.hostId = undefined;
         }
@@ -592,7 +646,13 @@ async function startServer() {
       });
 
     if (candidates.length > 0) {
-      return candidates[0].room;
+      const chosenRoom = candidates[0].room;
+      if (chosenRoom.participants.length === 0) {
+        chosenRoom.creatorId = playerId;
+        chosenRoom.hostId = playerId;
+        chosenRoom.hostName = hostDisplayName || chosenRoom.hostName || 'Anfitrião';
+      }
+      return chosenRoom;
     }
 
     let slot = 1;
@@ -907,6 +967,7 @@ async function startServer() {
       p.finished = false;
       p.finishTime = undefined;
       p.isSpectating = false;
+      p.telemetryUpdatedAt = 0;
       p.lastSeenAt = now;
     });
 
@@ -1464,7 +1525,7 @@ async function startServer() {
     let room = db.rooms[code];
     if (!room) {
       const firstId = body.player?.id?.trim().slice(0, 64);
-      const isCreatorJoin = body.viaInvite !== true;
+      const isCreatorJoin = body.viaInvite === false;
       room = {
         code,
         title: sanitizeText(body.title, `Arena ${code}`, 64),
@@ -1639,8 +1700,10 @@ async function startServer() {
 
     const callerParticipant = room.participants.find((p) => p.id === requesterId);
     if (
-      ((room.creatorId || room.hostId) && !isLeaderOfRoom(room, requesterId)) ||
-      (callerParticipant && !callerParticipant.isHost)
+      !requesterId ||
+      !callerParticipant ||
+      !callerParticipant.isHost ||
+      !isLeaderOfRoom(room, requesterId)
     ) {
       res.status(403).json({
         ok: false,
@@ -1690,9 +1753,14 @@ async function startServer() {
       if (
         participant &&
         !participant.isSpectating &&
+        (room.raceStatus === 'running' || room.raceStatus === 'starting') &&
         (typeof body.raceRound !== 'number' || !room.raceRound || body.raceRound === room.raceRound)
       ) {
-        if (room.raceStatus === 'starting' && now >= (room.syncedRaceStartAt || 0)) {
+        if (room.raceStatus === 'starting') {
+          if (now < (room.syncedRaceStartAt || Number.MAX_SAFE_INTEGER)) {
+            res.json({ ok: true, room, serverTime: now });
+            return;
+          }
           room.raceStatus = 'running';
         }
         if (typeof body.progressDistance === 'number' && Number.isFinite(body.progressDistance)) {
@@ -1715,6 +1783,7 @@ async function startServer() {
         }
         if (typeof body.stumbling === 'boolean') participant.stumbling = body.stumbling;
         if (typeof body.finished === 'boolean') participant.finished = body.finished;
+        participant.telemetryUpdatedAt = now;
         participant.lastSeenAt = now;
 
         broadcastToRoom(room.code, {
@@ -2129,6 +2198,7 @@ async function startServer() {
         room.raceStartAt = null;
         room.syncedRaceStartAt = null;
       }
+      pruneRoomParticipants(room);
       resolveRoomHostAndLanes(room);
       if (room.pendingStart && getUnreadyParticipants(room).length === 0 && anyConnected) {
         triggerSynchronizedRaceStart(room);
@@ -2230,9 +2300,13 @@ async function startServer() {
             const oldRoom = db.rooms[prevRef.roomCode];
             if (oldRoom) {
               recordPublicMatchOpponents(oldRoom);
+              const wasLeader = isLeaderOfRoom(oldRoom, playerId);
               oldRoom.participants = oldRoom.participants.filter((p) => p.id !== playerId);
               if (oldRoom.creatorId === playerId) oldRoom.creatorId = undefined;
               if (oldRoom.hostId === playerId) oldRoom.hostId = undefined;
+              if (wasLeader) {
+                promoteNextLeaderIfNeeded(oldRoom, playerId);
+              }
               if (oldRoom.participants.length === 0) {
                 oldRoom.raceStatus = 'idle';
                 oldRoom.pendingStart = false;
@@ -2336,7 +2410,7 @@ async function startServer() {
           } else {
             code = requestedCode || 'ARENA';
             room = db.rooms[code];
-            const isCreatorOnCreate = explicitCreator || (msg.autoMatch ? true : !msg.viaInvite);
+            const isCreatorOnCreate = explicitCreator || (!msg.viaInvite && !msg.autoMatch);
             if (!room) {
               room = {
                 code,
@@ -2388,9 +2462,13 @@ async function startServer() {
 
           const existingIdx = room.participants.findIndex((p) => p.id === playerId);
           if (existingIdx < 0) {
-            const isGuestViaInvite = Boolean(msg.viaInvite) && !explicitCreator && !msg.autoMatch;
+            const isGuestViaInvite = Boolean(msg.viaInvite) && !explicitCreator;
+            const canAutoClaimEmptyPublic = Boolean(
+              msg.autoMatch && room.participants.length === 0 && !room.creatorId && !room.hostId
+            );
             const isCreator =
               explicitCreator ||
+              canAutoClaimEmptyPublic ||
               Boolean(room.creatorId && room.creatorId === playerId) ||
               Boolean(room.hostId && room.hostId === playerId) ||
               (!room.creatorId && !room.hostId && room.participants.length === 0 && !isGuestViaInvite);
@@ -2475,9 +2553,13 @@ async function startServer() {
           if (ref) {
             const leftRoom = db.rooms[ref.roomCode];
             if (leftRoom) {
+              const wasLeader = isLeaderOfRoom(leftRoom, ref.playerId);
               leftRoom.participants = leftRoom.participants.filter((p) => p.id !== ref.playerId);
               if (leftRoom.creatorId === ref.playerId) leftRoom.creatorId = undefined;
               if (leftRoom.hostId === ref.playerId) leftRoom.hostId = undefined;
+              if (wasLeader) {
+                promoteNextLeaderIfNeeded(leftRoom, ref.playerId);
+              }
               if (leftRoom.participants.length === 0) {
                 leftRoom.raceStatus = 'idle';
                 leftRoom.pendingStart = false;
@@ -2615,11 +2697,17 @@ async function startServer() {
           if (participant.isSpectating) {
             return;
           }
+          if (room.raceStatus !== 'running' && room.raceStatus !== 'starting') {
+            return;
+          }
           if (typeof msg.raceRound === 'number' && room.raceRound && msg.raceRound !== room.raceRound) {
             return;
           }
           const nowMs = Date.now();
-          if (room.raceStatus === 'starting' && nowMs >= (room.syncedRaceStartAt || 0)) {
+          if (room.raceStatus === 'starting') {
+            if (nowMs < (room.syncedRaceStartAt || Number.MAX_SAFE_INTEGER)) {
+              return;
+            }
             room.raceStatus = 'running';
           }
           if (typeof msg.progressDistance === 'number' && Number.isFinite(msg.progressDistance)) {
@@ -2642,6 +2730,7 @@ async function startServer() {
           }
           if (typeof msg.stumbling === 'boolean') participant.stumbling = msg.stumbling;
           if (typeof msg.finished === 'boolean') participant.finished = msg.finished;
+          participant.telemetryUpdatedAt = nowMs;
           participant.lastSeenAt = nowMs;
 
           broadcastToRoom(

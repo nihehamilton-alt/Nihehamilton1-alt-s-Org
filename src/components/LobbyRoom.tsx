@@ -22,6 +22,7 @@ import {
   MicOff,
   Volume2,
   Send,
+  Crown,
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import jsQR from 'jsqr';
@@ -125,7 +126,7 @@ export const LobbyRoom: React.FC<LobbyRoomProps> = ({
   isDemo,
   onCloseLobby,
   streak = 0,
-  isRoomHost = true,
+  isRoomHost = false,
   waitingForOpponent = false,
   waitingOpponentNames = [],
   connectedHumansCount: _connectedHumansCount = 1,
@@ -799,10 +800,20 @@ export const LobbyRoom: React.FC<LobbyRoomProps> = ({
                   <span className="text-xs font-black uppercase text-amber-300 block">
                     {roomConfig.title}
                   </span>
-                  <span className="text-[11px] text-zinc-300 font-mono">
-                    {t.lobby.hostLabel}{' '}
-                    <strong className="text-amber-400">{roomConfig.hostName}</strong> ·{' '}
-                    {t.lobby.betLabel} <strong>{formatMoney(roomConfig.betAmount)}</strong>
+                  <span className="text-[11px] text-zinc-300 font-mono flex flex-wrap items-center gap-1">
+                    <span>{t.lobby.hostLabel}</span>
+                    <strong className="text-amber-400 inline-flex items-center gap-1">
+                      <Crown
+                        size={12}
+                        className="text-amber-400 fill-amber-400/30 shrink-0 drop-shadow-[0_0_6px_rgba(251,191,36,0.6)]"
+                        aria-label={mpStrings.hostBadge}
+                      />
+                      <span>{roomConfig.hostName}</span>
+                    </strong>
+                    <span>·</span>
+                    <span>
+                      {t.lobby.betLabel} <strong>{formatMoney(roomConfig.betAmount)}</strong>
+                    </span>
                   </span>
                 </div>
               </div>
@@ -1157,9 +1168,22 @@ export const LobbyRoom: React.FC<LobbyRoomProps> = ({
                             variant="full"
                           />
                         </div>
-                        <span className="text-[11px] font-bold text-zinc-200 truncate w-full">
-                          {comp.name}
-                        </span>
+                        <div className="flex items-center justify-center gap-1 w-full min-w-0">
+                          {comp.isHost && !comp.isBot && (
+                            <Crown
+                              size={12}
+                              className="text-amber-400 fill-amber-400/30 shrink-0 drop-shadow-[0_0_6px_rgba(251,191,36,0.65)]"
+                              aria-label={mpStrings.hostBadge}
+                            />
+                          )}
+                          <span
+                            className={`text-[11px] font-bold truncate ${
+                              comp.isHost && !comp.isBot ? 'text-amber-200' : 'text-zinc-200'
+                            }`}
+                          >
+                            {comp.name}
+                          </span>
+                        </div>
                         <span className="text-[10px] font-mono font-black text-emerald-300 tabular-nums mt-0.5">
                           {formatMoney(comp.betAmount ?? roomConfig.betAmount)}
                         </span>
@@ -1316,8 +1340,15 @@ export const LobbyRoom: React.FC<LobbyRoomProps> = ({
                               {msg.senderName}
                             </span>
                             {msg.isHost && (
-                              <span className="text-[9px] font-mono font-bold px-1 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 shrink-0">
-                                👑
+                              <span
+                                className="inline-flex items-center gap-0.5 text-[9px] font-mono font-bold px-1 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/35 shrink-0"
+                                title={mpStrings.hostBadge}
+                              >
+                                <Crown
+                                  size={10}
+                                  className="text-amber-400 fill-amber-400/30"
+                                  aria-label={mpStrings.hostBadge}
+                                />
                               </span>
                             )}
                             {isOwn && (
