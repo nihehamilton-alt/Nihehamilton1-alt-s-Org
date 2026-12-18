@@ -338,6 +338,7 @@ async function startServer() {
     { raceRound: number; timer: ReturnType<typeof setTimeout> | null }
   >();
   const SYNC_COUNTDOWN_LEAD_MS = 3400;
+  const RACE_START_TELEMETRY_GRACE_MS = 400;
 
   const MAX_TELEMETRY_LOGS = 2000;
   const MAX_ANALYSES_COUNT = 500;
@@ -1757,11 +1758,14 @@ async function startServer() {
         (typeof body.raceRound !== 'number' || !room.raceRound || body.raceRound === room.raceRound)
       ) {
         if (room.raceStatus === 'starting') {
-          if (now < (room.syncedRaceStartAt || Number.MAX_SAFE_INTEGER)) {
+          const startAtMs = room.syncedRaceStartAt || Number.MAX_SAFE_INTEGER;
+          if (now < startAtMs - RACE_START_TELEMETRY_GRACE_MS) {
             res.json({ ok: true, room, serverTime: now });
             return;
           }
-          room.raceStatus = 'running';
+          if (now >= startAtMs) {
+            room.raceStatus = 'running';
+          }
         }
         if (typeof body.progressDistance === 'number' && Number.isFinite(body.progressDistance)) {
           participant.progressDistance = Math.max(0, Math.min(100_000, body.progressDistance));
@@ -2705,10 +2709,13 @@ async function startServer() {
           }
           const nowMs = Date.now();
           if (room.raceStatus === 'starting') {
-            if (nowMs < (room.syncedRaceStartAt || Number.MAX_SAFE_INTEGER)) {
+            const startAtMs = room.syncedRaceStartAt || Number.MAX_SAFE_INTEGER;
+            if (nowMs < startAtMs - RACE_START_TELEMETRY_GRACE_MS) {
               return;
             }
-            room.raceStatus = 'running';
+            if (nowMs >= startAtMs) {
+              room.raceStatus = 'running';
+            }
           }
           if (typeof msg.progressDistance === 'number' && Number.isFinite(msg.progressDistance)) {
             participant.progressDistance = Math.max(0, Math.min(100_000, msg.progressDistance));

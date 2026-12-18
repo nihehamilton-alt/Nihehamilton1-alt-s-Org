@@ -1798,6 +1798,7 @@ export default function App() {
           stumbling: Boolean(snap?.stumbling ?? p.stumbling),
           finished: Boolean(snap?.finished ?? p.finished),
           updatedAt: snap?.updatedAt || Date.now(),
+          serverTime: snap?.serverTime ?? (p.telemetryUpdatedAt || undefined),
         });
       }
 
@@ -1818,6 +1819,8 @@ export default function App() {
         isPlayer: false,
         isHost: p.isHost,
         isRemoteHuman: true,
+        connected: p.connected !== false,
+        lastTelemetryAt: snap?.updatedAt || undefined,
         profileReady: true,
         betAmount: typeof p.betAmount === 'number' ? clampBetKz(p.betAmount) : serverRoom?.betAmount ?? betAmountRef.current,
         sessionStatus: activeInvestigations[p.id]?.sessionStatus ?? p.sessionStatus ?? 'normal',
@@ -2035,6 +2038,8 @@ export default function App() {
           isPlayer: p.id === myId,
           isHost: p.isHost,
           isRemoteHuman: p.id !== myId,
+          connected: p.connected !== false,
+          lastTelemetryAt: snap?.updatedAt || undefined,
           profileReady: p.profileReady !== false && !p.selectingProfile,
           betAmount:
             typeof p.betAmount === 'number'
@@ -3393,15 +3398,23 @@ export default function App() {
         serverRaceStartAtRef.current = nextServerStart;
       }
 
-      if (nextServerRaceStatus === 'running') {
+      if (
+        nextServerRaceStatus === 'running' ||
+        (nextServerRaceStatus === 'starting' && statusRef.current === 'running')
+      ) {
         const nowSyncMs = Date.now();
         const wsIsOpen = roomWsRef.current?.readyState === WebSocket.OPEN;
         room.participants.forEach((p) => {
           if (p.id === myId || p.isSpectating || p.connected === false) return;
           const existing = remotePlayersRef.current.get(p.id);
           const serverDist = Number(p.progressDistance || 0);
+          const serverTelemetryAt =
+            typeof p.telemetryUpdatedAt === 'number' && Number.isFinite(p.telemetryUpdatedAt)
+              ? p.telemetryUpdatedAt
+              : 0;
+          const existingServerTime = existing?.serverTime ?? 0;
           const hasRealServerTelemetry =
-            (p.telemetryUpdatedAt ?? 0) > 0 ||
+            serverTelemetryAt > 0 ||
             serverDist > 0 ||
             typeof p.laneX === 'number' ||
             (p.jumpY ?? 0) > 0 ||
@@ -3409,6 +3422,12 @@ export default function App() {
             Boolean(p.finished) ||
             Boolean(p.action && p.action !== 'running');
           if (!hasRealServerTelemetry) return;
+
+          // Evita sobrescrever estado mais recente do WebSocket com um room:state antigo
+          const serverIsNewer = serverTelemetryAt > existingServerTime;
+          const serverIsStale =
+            existingServerTime > 0 && serverTelemetryAt > 0 && serverTelemetryAt < existingServerTime;
+          if (serverIsStale) return;
 
           const pLane = (typeof p.lane === 'number'
             ? Math.max(0, Math.min(4, p.lane))
@@ -3437,7 +3456,13 @@ export default function App() {
             nextStumbling !== existing.stumbling ||
             nextFinished !== existing.finished;
 
-          if (!existing || (!wsIsOpen && hasTelemetryChanged) || serverDist > existing.progressDistance) {
+          const shouldReconcileFromState =
+            !existing ||
+            (serverIsNewer && hasTelemetryChanged) ||
+            (!wsIsOpen && hasTelemetryChanged) ||
+            (serverTelemetryAt === 0 && existingServerTime === 0 && serverDist > existing.progressDistance);
+
+          if (shouldReconcileFromState) {
             const nextSnapshot: RemoteRunnerSnapshot = {
               playerId: p.id,
               progressDistance: nextProgress,
@@ -3449,10 +3474,11 @@ export default function App() {
               stumbling: nextStumbling,
               finished: nextFinished,
               updatedAt: nowSyncMs,
+              serverTime: serverTelemetryAt > 0 ? serverTelemetryAt : existing?.serverTime,
             };
             remotePlayersRef.current.set(p.id, nextSnapshot);
 
-            if (!wsIsOpen && hasTelemetryChanged) {
+            if ((!wsIsOpen || serverIsNewer) && hasTelemetryChanged) {
               const validation = telemetryValidatorRef.current.inspectTelemetry(
                 p.id,
                 p.name || p.id.slice(0, 10),
@@ -3629,6 +3655,7 @@ export default function App() {
               isPlayer: false,
               isHost: p.isHost,
               isRemoteHuman: true,
+              connected: p.connected !== false,
               profileReady: p.profileReady !== false && !p.selectingProfile,
               betAmount: typeof p.betAmount === 'number' ? clampBetKz(p.betAmount) : serverBet,
               sessionStatus:
@@ -4173,6 +4200,17 @@ export default function App() {
             return;
           }
           const existing = remotePlayersRef.current.get(msg.playerId);
+          const incomingServerTime =
+            typeof msg.serverTime === 'number' && Number.isFinite(msg.serverTime)
+              ? msg.serverTime
+              : undefined;
+          if (
+            incomingServerTime !== undefined &&
+            typeof existing?.serverTime === 'number' &&
+            incomingServerTime < existing.serverTime
+          ) {
+            return;
+          }
           const resolvedLane = (
             typeof msg.lane === 'number'
               ? Math.max(0, Math.min(4, msg.lane))
@@ -4200,6 +4238,7 @@ export default function App() {
             stumbling: Boolean(msg.stumbling),
             finished: Boolean(msg.finished),
             updatedAt: Date.now(),
+            serverTime: incomingServerTime ?? existing?.serverTime,
           };
           remotePlayersRef.current.set(msg.playerId, nextSnapshot);
 

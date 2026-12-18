@@ -23,6 +23,8 @@ import {
   Volume2,
   Send,
   Crown,
+  Wifi,
+  WifiOff,
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import jsQR from 'jsqr';
@@ -1220,6 +1222,34 @@ export const LobbyRoom: React.FC<LobbyRoomProps> = ({
                             </span>
                           )}
                         </div>
+                        {!comp.isPlayer && !comp.isBot && (
+                          <span
+                            data-testid={`lobby-player-signal-${comp.id}`}
+                            className={`mt-1 inline-flex items-center gap-1 text-[9px] font-mono font-semibold ${
+                              comp.connected === false ? 'text-amber-300' : 'text-emerald-300'
+                            }`}
+                          >
+                            {comp.connected === false ? (
+                              <>
+                                <WifiOff size={10} className="shrink-0" aria-hidden="true" />
+                                <span>
+                                  {lang.slice(0, 2) === 'pt'
+                                    ? 'A reconectar'
+                                    : lang.slice(0, 2) === 'es'
+                                    ? 'Reconectando'
+                                    : lang.slice(0, 2) === 'fr'
+                                    ? 'Reconnexion'
+                                    : 'Reconnecting'}
+                                </span>
+                              </>
+                            ) : (
+                              <>
+                                <Wifi size={10} className="shrink-0" aria-hidden="true" />
+                                <span>Online</span>
+                              </>
+                            )}
+                          </span>
+                        )}
                       </div>
 
                       {!comp.isPlayer && canControlRoom && (

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { motion, AnimatePresence, LayoutGroup } from 'framer-motion';
+import { Wifi, WifiOff } from 'lucide-react';
 import {
   Lane,
   Player,
@@ -1250,7 +1251,14 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           } else if (!comp.isBot || comp.isRemoteHuman) {
             // Jogador humano real controlado remotamente em tempo real — nunca usa IA ou movimentos inventados
             const snap = remoteMap?.get(comp.id);
+            const nowWallMs = Date.now();
             if (snap) {
+              comp.lastTelemetryAt = snap.updatedAt;
+              comp.signalStale =
+                comp.connected === false ||
+                (s.status === 'running' &&
+                  !snap.finished &&
+                  nowWallMs - snap.updatedAt >= 1500);
               const targetDist = Math.max(0, snap.progressDistance);
               const distGap = targetDist - comp.progressDistance;
               if (Math.abs(distGap) > 35 || Math.abs(distGap) < 0.01) {
@@ -1299,6 +1307,9 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
               }
             } else {
               // Sem telemetria real recebida ainda: mantém posição inicial alinhada sem inventar corrida/movimento
+              comp.lastTelemetryAt = 0;
+              comp.signalStale =
+                comp.connected === false || (s.status === 'running' && s.elapsedSeconds >= 1.8);
               comp.progressDistance = 0;
               comp.lane = clampLaneIndex(comp.lane);
               comp.targetLane = clampLaneIndex(comp.targetLane ?? comp.lane);
@@ -2465,9 +2476,10 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
               ctx.restore();
             }
 
+            const isStaleRemote = !comp.isBot && (comp.connected === false || Boolean(comp.signalStale));
             const baseCompLabel = comp.stumbling
               ? tRef.current.canvas.botSlowLabel
-              : `${isFollowedTarget ? '👻 ' : !comp.isBot ? '🟢 ' : ''}${comp.name.slice(0, 11)}${
+              : `${isFollowedTarget ? '👻 ' : isStaleRemote ? '⏳ ' : !comp.isBot ? '🟢 ' : ''}${comp.name.slice(0, 11)}${
                   actionGlyph ? ` ${actionGlyph}` : ''
                 }`;
 
@@ -2889,11 +2901,30 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
             );
             const leftPct = 10 + normalizedLaneRatio * 80;
             const isRemoteLive = !runner.isBot && !runner.isPlayer && !runner.id.startsWith('friend-');
+            const isRemoteOfflineOrStale =
+              isRemoteLive && (runner.connected === false || Boolean(runner.signalStale));
+            const signalLabel =
+              lang.slice(0, 2) === 'pt'
+                ? runner.connected === false
+                  ? 'Offline'
+                  : 'Sem sinal'
+                : lang.slice(0, 2) === 'es'
+                ? runner.connected === false
+                  ? 'Sin conexión'
+                  : 'Sin señal'
+                : lang.slice(0, 2) === 'fr'
+                ? runner.connected === false
+                  ? 'Hors ligne'
+                  : 'Signal lent'
+                : runner.connected === false
+                ? 'Offline'
+                : 'No signal';
             return (
               <motion.div
                 key={`radar-avatar-${runner.id}`}
                 data-testid={`competitor-lane-avatar-${runner.id}`}
                 data-lane={clampLaneIndex(runner.targetLane ?? runner.lane)}
+                data-signal={isRemoteLive ? (isRemoteOfflineOrStale ? 'stale' : 'live') : 'local'}
                 initial={false}
                 animate={{
                   left: `${leftPct}%`,
@@ -2909,11 +2940,13 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                 className={`absolute top-1 z-10 w-6 h-6 rounded-full flex items-center justify-center border shadow-md ${
                   runner.isPlayer
                     ? 'bg-amber-500/30 border-amber-300 shadow-[0_0_10px_rgba(251,191,36,0.5)]'
+                    : isRemoteOfflineOrStale
+                    ? 'bg-amber-950/95 border-amber-400/85'
                     : isRemoteLive
                     ? 'bg-emerald-950/90 border-emerald-400/80 shadow-[0_0_8px_rgba(52,211,153,0.4)]'
                     : 'bg-zinc-900/95 border-zinc-600/80'
                 }`}
-                title={`${runner.name.replace(/\s*\(.*?\)\s*$/, '')} · F${clampLaneIndex(runner.targetLane ?? runner.lane) + 1}`}
+                title={`${runner.name.replace(/\s*\(.*?\)\s*$/, '')} · F${clampLaneIndex(runner.targetLane ?? runner.lane) + 1}${isRemoteOfflineOrStale ? ` · ${signalLabel}` : ''}`}
               >
                 <AvatarDoll
                   avatarId={runner.avatarId}
@@ -2923,6 +2956,14 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                   variant="bust"
                   stumbling={Boolean(runner.stumbling)}
                 />
+                {isRemoteOfflineOrStale && (
+                  <span
+                    className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-zinc-950 border border-amber-400 flex items-center justify-center text-amber-300"
+                    aria-hidden="true"
+                  >
+                    <WifiOff size={7} />
+                  </span>
+                )}
               </motion.div>
             );
           })}
@@ -2956,6 +2997,24 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                   ? mpStrings.actionSliding
                   : mpStrings.actionRunning;
                 const isRemoteLive = !runner.isBot && !runner.isPlayer && !runner.id.startsWith('friend-');
+                const isRemoteStale =
+                  isRemoteLive && (runner.connected === false || Boolean(runner.signalStale));
+                const remoteSignalText =
+                  lang.slice(0, 2) === 'pt'
+                    ? runner.connected === false
+                      ? 'Offline'
+                      : 'Sem sinal'
+                    : lang.slice(0, 2) === 'es'
+                    ? runner.connected === false
+                      ? 'Sin red'
+                      : 'Sin señal'
+                    : lang.slice(0, 2) === 'fr'
+                    ? runner.connected === false
+                      ? 'Hors ligne'
+                      : 'Signal lent'
+                    : runner.connected === false
+                    ? 'Offline'
+                    : 'No signal';
                 const runnerBet = runner.betAmount ?? betAmountKz;
                 return (
                   <motion.div
@@ -2965,6 +3024,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                     className={`px-1.5 py-1 rounded-lg border text-[9px] font-mono flex flex-col gap-0.5 min-w-0 ${
                       runner.isPlayer
                         ? 'bg-amber-500/15 border-amber-400/70 text-amber-100'
+                        : isRemoteStale
+                        ? 'bg-amber-950/55 border-amber-400/70 text-amber-100'
                         : isRemoteLive
                         ? 'bg-emerald-950/45 border-emerald-500/50 text-emerald-100'
                         : 'bg-zinc-900/80 border-zinc-800 text-zinc-300'
@@ -2988,15 +3049,36 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                         </motion.span>
                         <span className="font-black text-[9px] truncate">F{displayLane}</span>
                       </span>
-                      <span title={moveLabel}>{moveGlyph}</span>
+                      {isRemoteStale ? (
+                        <span
+                          className="text-amber-300 shrink-0"
+                          title={remoteSignalText}
+                          aria-label={remoteSignalText}
+                        >
+                          <WifiOff size={10} />
+                        </span>
+                      ) : isRemoteLive ? (
+                        <span className="flex items-center gap-0.5 shrink-0">
+                          <Wifi size={9} className="text-emerald-300" aria-hidden="true" />
+                          <span title={moveLabel}>{moveGlyph}</span>
+                        </span>
+                      ) : (
+                        <span title={moveLabel}>{moveGlyph}</span>
+                      )}
                     </div>
                     <span className="truncate font-bold text-[9px] leading-tight">
                       {runner.name.replace(/\s*\(.*?\)\s*$/, '')}
                     </span>
                     <div className="flex items-center justify-between gap-0.5 text-[8px] opacity-90 tabular-nums">
-                      <span className="text-amber-300 font-bold truncate">
-                        {formatMoney(runnerBet)}
-                      </span>
+                      {isRemoteStale ? (
+                        <span className="text-amber-300 font-bold truncate">
+                          {remoteSignalText}
+                        </span>
+                      ) : (
+                        <span className="text-amber-300 font-bold truncate">
+                          {formatMoney(runnerBet)}
+                        </span>
+                      )}
                       {status === 'running' && (
                         <span className="text-zinc-300 shrink-0">
                           {Math.round(runner.progressDistance || 0)}m

@@ -158,6 +158,9 @@ export interface Competitor {
   isSpectating?: boolean;
   betAmount?: number;
   sessionStatus?: CompetitorSessionStatus;
+  connected?: boolean;
+  lastTelemetryAt?: number;
+  signalStale?: boolean;
 }
 
 export interface RemoteRunnerSnapshot {
@@ -171,6 +174,7 @@ export interface RemoteRunnerSnapshot {
   stumbling: boolean;
   finished: boolean;
   updatedAt: number;
+  serverTime?: number;
 }
 
 export interface LocalRunnerTelemetry {
