@@ -51,6 +51,7 @@ interface RoomParticipant {
   isSpectating?: boolean;
   joinedViaInvite?: boolean;
   telemetryUpdatedAt?: number;
+  rematchReady?: boolean;
 }
 
 type TelemetryAnomalyReason = 'impossible-speed' | 'lane-switch-flood' | 'position-teleport';
@@ -244,6 +245,8 @@ function pruneRoomParticipants(room: ServerRoom): boolean {
 
 const VALID_RACE_ACTIONS = new Set(['running', 'jumping', 'sliding', 'dashing', 'stumbling']);
 const VALID_RACE_STATUSES = new Set(['idle', 'starting', 'running', 'completed']);
+const VALID_RACE_EMOTES = new Set(['fire', 'crown', 'laugh', 'bolt', 'clap']);
+const ROOM_EMOTE_COOLDOWN_MS = 600;
 
 function sanitizeRoomCode(raw: unknown, fallbackPrefix = 'ARENA'): string {
   const cleaned = String(raw || '')
@@ -292,6 +295,7 @@ async function startServer() {
   const LANE_ORDER = [2, 1, 3, 0, 4];
 
   const roomSockets = new Map<string, Set<WebSocket>>();
+  const lastEmoteAtByPlayer = new Map<string, number>();
   const socketToRoomClient = new Map<WebSocket, { roomCode: string; playerId: string }>();
   interface ServerRoomChatMessage {
     id: string;
@@ -862,6 +866,7 @@ async function startServer() {
     recordPublicMatchOpponents(room);
     room.participants.forEach((p) => {
       p.isSpectating = false;
+      p.rematchReady = false;
     });
     room.lastResults = {
       raceRound: room.raceRound,
@@ -959,6 +964,7 @@ async function startServer() {
     ];
     ordered.forEach((p, idx) => {
       p.progressDistance = 0;
+      p.rematchReady = false;
       p.lane = LANE_ORDER[idx % LANE_ORDER.length];
       p.targetLane = p.lane;
       p.laneX = undefined;
@@ -2236,6 +2242,7 @@ async function startServer() {
           autoStart?: boolean;
           excludeRoomCode?: string;
           selectingProfile?: boolean;
+          ready?: boolean;
           isSpectating?: boolean;
           raceRound?: number;
           clientTime?: number;
@@ -2248,6 +2255,7 @@ async function startServer() {
           jumpY?: number;
           stumbling?: boolean;
           finished?: boolean;
+          emoteId?: string;
           text?: string;
           competitorId?: string;
           competitorName?: string;
@@ -2604,6 +2612,17 @@ async function startServer() {
           return;
         }
 
+        if (msg.type === 'room:ready' && participant) {
+          participant.rematchReady = Boolean(msg.ready);
+          participant.connected = true;
+          participant.lastSeenAt = Date.now();
+          resolveRoomHostAndLanes(room);
+          room.updatedAt = Date.now();
+          saveDb(db);
+          broadcastToRoom(room.code, { type: 'room:state', room, serverTime: Date.now() });
+          return;
+        }
+
         if (msg.type === 'room:profile-ready' && participant && msg.player) {
           participant.name = (msg.player.name || participant.name).trim();
           participant.avatar = msg.player.avatar || participant.avatar;
@@ -2756,6 +2775,47 @@ async function startServer() {
               stumbling: Boolean(participant.stumbling),
               finished: Boolean(participant.finished),
               serverTime: participant.lastSeenAt,
+            },
+            ws
+          );
+          return;
+        }
+
+        if (msg.type === 'room:emote' && participant) {
+          if (typeof msg.emoteId !== 'string' || !VALID_RACE_EMOTES.has(msg.emoteId)) {
+            return;
+          }
+          const nowMs = Date.now();
+          const lastAt = lastEmoteAtByPlayer.get(participant.id) ?? 0;
+          if (nowMs - lastAt < ROOM_EMOTE_COOLDOWN_MS) {
+            return;
+          }
+          lastEmoteAtByPlayer.set(participant.id, nowMs);
+          if (lastEmoteAtByPlayer.size > 500) {
+            const cutoff = nowMs - 60_000;
+            for (const [k, v] of lastEmoteAtByPlayer) {
+              if (v < cutoff) lastEmoteAtByPlayer.delete(k);
+            }
+          }
+          participant.lastSeenAt = nowMs;
+          broadcastToRoom(
+            room.code,
+            {
+              type: 'room:emote',
+              id: `${participant.id}-${nowMs}-${Math.random().toString(36).slice(2, 6)}`,
+              roomCode: room.code,
+              playerId: participant.id,
+              playerName: (participant.name || 'Corredor').slice(0, 24),
+              avatarId: participant.avatarId,
+              color: participant.color,
+              emoteId: msg.emoteId,
+              lane:
+                typeof participant.targetLane === 'number'
+                  ? Math.max(0, Math.min(4, Math.round(participant.targetLane)))
+                  : typeof participant.lane === 'number'
+                  ? Math.max(0, Math.min(4, Math.round(participant.lane)))
+                  : 2,
+              sentAt: nowMs,
             },
             ws
           );

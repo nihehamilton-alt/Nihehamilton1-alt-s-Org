@@ -161,6 +161,7 @@ export interface Competitor {
   connected?: boolean;
   lastTelemetryAt?: number;
   signalStale?: boolean;
+  rematchReady?: boolean;
 }
 
 export interface RemoteRunnerSnapshot {
@@ -186,6 +187,20 @@ export interface LocalRunnerTelemetry {
   jumpY: number;
   stumbling: boolean;
   finished: boolean;
+}
+
+export type RaceEmoteId = 'fire' | 'crown' | 'laugh' | 'bolt' | 'clap';
+
+export interface RaceEmoteEvent {
+  id: string;
+  roomCode?: string;
+  playerId: string;
+  playerName: string;
+  avatarId?: string;
+  color?: string;
+  emoteId: RaceEmoteId;
+  lane?: Lane;
+  sentAt: number;
 }
 
 export interface RoomStandingEntry {
@@ -294,7 +309,9 @@ export interface RacePerformanceMetrics {
   actionableTipKey: 'fast-reflex' | 'jump-early' | 'lane-switch' | 'clean-master' | 'keep-focus';
 }
 
-export type WeatherKind = 'clear' | 'light-rain' | 'wind-gust';
+export type RaceThemeKind = 'sun' | 'rain' | 'snow' | 'darkness';
+
+export type WeatherKind = 'clear' | 'light-rain' | 'wind-gust' | 'snow' | 'darkness';
 
 export interface WeatherState {
   kind: WeatherKind;
@@ -303,6 +320,7 @@ export interface WeatherState {
   shakeIntensity: number;
   windDirection: -1 | 1;
   gustPulse: number;
+  laneGripMultiplier?: number;
 }
 
 export interface RoomChatMessage {

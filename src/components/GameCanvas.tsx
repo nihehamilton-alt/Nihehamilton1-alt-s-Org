@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { motion, AnimatePresence, LayoutGroup } from 'framer-motion';
-import { Wifi, WifiOff } from 'lucide-react';
+import { motion, AnimatePresence, LayoutGroup, useReducedMotion } from 'framer-motion';
+import { Flame, Wifi, WifiOff } from 'lucide-react';
 import {
   Lane,
   Player,
@@ -16,7 +16,10 @@ import {
   LocalRunnerTelemetry,
   WeatherKind,
   WeatherState,
+  RaceEmoteEvent,
+  RaceThemeKind,
 } from '../types/game';
+import { getEmoteGlyph } from './QuickEmoteBar';
 import {
   CANV_WIDTH,
   CANV_HEIGHT,
@@ -59,6 +62,7 @@ import {
   createDefaultWeatherState,
   evaluateRaceWeather,
   getWeatherUiBadge,
+  pickRandomRaceTheme,
 } from '../game/weather';
 import { CanvasMotionParticles, MotionParticleBurst } from './CanvasMotionParticles';
 
@@ -71,7 +75,8 @@ interface GameCanvasProps {
   timeMode: TimeMode;
   onFinish: (finalCompetitors: Competitor[], performance?: RacePerformanceMetrics) => void;
   onCoinCollected: (points: number) => void;
-  onSuccessfulManeuver?: (maneuver: 'jump' | 'slide', obstacleId: string) => void;
+  onSuccessfulManeuver?: (maneuver: 'jump' | 'slide', obstacleId: string, comboCount?: number) => void;
+  onComboReset?: () => void;
   onTimeUpdate: (seconds: number) => void;
   onCompetitorsProgress?: (updated: Competitor[]) => void;
   onRankUpdate?: (rank: number) => void;
@@ -89,6 +94,8 @@ interface GameCanvasProps {
   onSelectSpectatedRunner?: (id: string | null) => void;
   onExitSpectator?: () => void;
   onOpenSpectatorOverview?: () => void;
+  activeEmotes?: RaceEmoteEvent[];
+  onThemeResolved?: (theme: RaceThemeKind) => void;
 }
 
 interface Particle {
@@ -130,6 +137,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   onFinish,
   onCoinCollected,
   onSuccessfulManeuver,
+  onComboReset,
   onTimeUpdate,
   onCompetitorsProgress,
   onRankUpdate,
@@ -146,9 +154,12 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   onSelectSpectatedRunner,
   onExitSpectator,
   onOpenSpectatorOverview,
+  activeEmotes = [],
+  onThemeResolved,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const { t, lang, formatMoney } = useI18n();
+  const shouldReduceMotion = useReducedMotion();
   const mpStrings = React.useMemo(() => getMultiplayerStrings(lang), [lang]);
   const tRef = useRef(t);
   const langRef = useRef(lang);
@@ -164,6 +175,9 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   const onFinishRef = useRef(onFinish);
   const onCoinCollectedRef = useRef(onCoinCollected);
   const onSuccessfulManeuverRef = useRef(onSuccessfulManeuver);
+  const onComboResetRef = useRef(onComboReset);
+  const onThemeResolvedRef = useRef(onThemeResolved);
+  const maneuverComboRef = useRef<number>(0);
   const onTimeUpdateRef = useRef(onTimeUpdate);
   const onCompetitorsProgressRef = useRef(onCompetitorsProgress);
   const onRankUpdateRef = useRef(onRankUpdate);
@@ -186,6 +200,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   onFinishRef.current = onFinish;
   onCoinCollectedRef.current = onCoinCollected;
   onSuccessfulManeuverRef.current = onSuccessfulManeuver;
+  onComboResetRef.current = onComboReset;
+  onThemeResolvedRef.current = onThemeResolved;
   onTimeUpdateRef.current = onTimeUpdate;
   onCompetitorsProgressRef.current = onCompetitorsProgress;
   onRankUpdateRef.current = onRankUpdate;
@@ -195,14 +211,19 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   raceSeedRef.current = raceSeed;
   roundNonceRef.current = roundNonce;
 
+  const localWeatherSeedRef = useRef<number>(Math.floor(1 + Math.random() * 2_000_000_000));
   useEffect(() => {
     if (status === 'starting' || status === 'idle') {
       waveRngRef.current = raceSeed ? createSeededRng(raceSeed) : Math.random;
+      if (!raceSeed && status === 'starting') {
+        localWeatherSeedRef.current = Math.floor(1 + Math.random() * 2_000_000_000);
+      }
     }
   }, [raceSeed, roundNonce, status]);
 
-  // Power-Ups Status
+  // Power-Ups & Combo Status
   const [activePowerUpNotice, setActivePowerUpNotice] = useState<string | null>(null);
+  const [maneuverCombo, setManeuverCombo] = useState<number>(0);
   const powerUpNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Sistema de Partículas Framer Motion (Jump & Coin Pickup)
@@ -533,14 +554,17 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       stateRef.current.compTrailAcc = 0;
       stateRef.current.sprintAudioAcc = 0;
       stateRef.current.sprintStepIndex = 0;
-      stateRef.current.weather = createDefaultWeatherState();
+      const initialWeatherSeed = raceSeedRef.current ?? localWeatherSeedRef.current;
+      const initialWeather = evaluateRaceWeather(initialWeatherSeed, 0);
+      stateRef.current.weather = initialWeather;
+      onThemeResolvedRef.current?.(pickRandomRaceTheme(initialWeatherSeed));
       setLiveRank(1);
       setAheadOfCount(0);
       lastRankRef.current = 1;
       lastBehindRef.current = 0;
-      if (lastWeatherKindRef.current !== 'clear') {
-        lastWeatherKindRef.current = 'clear';
-        setWeatherKindUi('clear');
+      if (lastWeatherKindRef.current !== initialWeather.kind) {
+        lastWeatherKindRef.current = initialWeather.kind;
+        setWeatherKindUi(initialWeather.kind);
       }
       motionBurstTimersRef.current.forEach((timer) => clearTimeout(timer));
       motionBurstTimersRef.current.clear();
@@ -549,6 +573,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       lastTimeEmitRef.current = -1;
       lastDashUiEmitRef.current = -1;
       syncDashUi(0);
+      maneuverComboRef.current = 0;
+      setManeuverCombo(0);
       setActivePowerUpNotice(null);
 
       // Reinicia estado de ritmo e colisões apenas dos bots (jogadores humanos reais nunca usam IA)
@@ -1032,24 +1058,29 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
         }
         const currentWave = isHard ? WAVES[1] : WAVES[0];
         const baseWaveSpeed = currentWave.speed;
-        const activeWeatherSeed = raceSeedRef.current ?? (roundNonceRef.current || 1337);
+        const activeWeatherSeed = raceSeedRef.current ?? localWeatherSeedRef.current;
         const nextWeather = evaluateRaceWeather(activeWeatherSeed, s.elapsedSeconds);
         s.weather = nextWeather;
         if (nextWeather.kind !== lastWeatherKindRef.current) {
           lastWeatherKindRef.current = nextWeather.kind;
           setWeatherKindUi(nextWeather.kind);
-          if (nextWeather.kind !== 'clear') {
-            const wBadge = getWeatherUiBadge(nextWeather.kind, langRef.current);
-            pushFloatingText(s.floatingTexts, {
-              id: Date.now() + Math.random(),
-              text: `${wBadge.icon} ${wBadge.label}`,
-              x: CANV_WIDTH / 2,
-              y: 122,
-              color: nextWeather.kind === 'light-rain' ? '#7dd3fc' : '#e2e8f0',
-              alpha: 1.0,
-              life: 0,
-            });
-          }
+          const wBadge = getWeatherUiBadge(nextWeather.kind, langRef.current);
+          pushFloatingText(s.floatingTexts, {
+            id: Date.now() + Math.random(),
+            text: `${wBadge.icon} ${wBadge.label}`,
+            x: CANV_WIDTH / 2,
+            y: 122,
+            color:
+              nextWeather.kind === 'snow'
+                ? '#bae6fd'
+                : nextWeather.kind === 'darkness'
+                ? '#c4b5fd'
+                : nextWeather.kind === 'light-rain'
+                ? '#7dd3fc'
+                : '#fde047',
+            alpha: 1.0,
+            life: 0,
+          });
         }
 
         if (!spectatingNow) {
@@ -1110,7 +1141,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           s.player.targetLane = clampedTargetLane;
           const targetPlayerX = LANE_CENTERS[clampedTargetLane];
           const prevPlayerLaneX = Number.isFinite(s.player.laneX) ? s.player.laneX : targetPlayerX;
-          const playerLaneLerp = 1 - Math.exp(-16 * dt);
+          const gripRate = 16 * (nextWeather.laneGripMultiplier ?? 1);
+          const playerLaneLerp = 1 - Math.exp(-gripRate * dt);
           if (Math.abs(targetPlayerX - prevPlayerLaneX) < 0.75) {
             s.player.laneX = targetPlayerX;
             s.player.lane = clampedTargetLane;
@@ -1134,19 +1166,25 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
             s.playerLeanAngle = 0;
           }
 
-          // Partículas leves de asfalto / derrapagem quando mudando de faixa
-          if (Math.abs(s.player.laneX - prevPlayerLaneX) > 1.8 * dtScale && Math.random() < 0.4) {
+          // Partículas leves de asfalto / neve / água quando mudando de faixa
+          if (Math.abs(s.player.laneX - prevPlayerLaneX) > 1.8 * dtScale && Math.random() < 0.45) {
+            const sprayColor =
+              nextWeather.kind === 'snow'
+                ? '#e0f2fe'
+                : nextWeather.kind === 'light-rain'
+                ? '#7dd3fc'
+                : '#d97706';
             pushParticle(s.particles, {
               x: s.player.laneX + (Math.random() - 0.5) * 10,
               y: PLAYER_BASE_Y + PLAYER_HEIGHT * 0.4,
               vx: (prevPlayerLaneX - s.player.laneX) * 0.14,
               vy: -Math.random() * 1.2 - 0.3,
               radius: Math.random() * 2 + 1.2,
-              color: '#d97706',
-              alpha: 0.55,
-              maxAlpha: 0.55,
+              color: sprayColor,
+              alpha: 0.65,
+              maxAlpha: 0.65,
               life: 0,
-              maxLife: 12,
+              maxLife: 14,
               kind: 'dust',
             });
           }
@@ -1745,6 +1783,11 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
             s.player.stumbleTimer = 1.1;
             s.player.action = 'stumbling';
             s.player.dashTimer = 0;
+            if (maneuverComboRef.current > 0) {
+              maneuverComboRef.current = 0;
+              setManeuverCombo(0);
+              onComboResetRef.current?.();
+            }
             sounds.playStumble();
             try {
               if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
@@ -1793,7 +1836,44 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
               !spectatingNow &&
               (res.evasionType === 'jump' || res.evasionType === 'slide')
             ) {
-              onSuccessfulManeuverRef.current?.(res.evasionType, obs.obstacleId);
+              const nextCombo = maneuverComboRef.current + 1;
+              maneuverComboRef.current = nextCombo;
+              setManeuverCombo(nextCombo);
+
+              // Combo recarrega o Dash mais depressa (a cada 5x limpa o cooldown por completo)
+              const reductionMs =
+                nextCombo >= 5 && nextCombo % 5 === 0
+                  ? DASH_COOLDOWN_MS
+                  : nextCombo >= 3
+                  ? 1250
+                  : 750;
+              const wasOnCooldown = s.dashCooldownEnd > nowPerf;
+              if (wasOnCooldown) {
+                s.dashCooldownEnd = Math.max(nowPerf, s.dashCooldownEnd - reductionMs);
+                const remainingAfter = Math.max(0, s.dashCooldownEnd - nowPerf);
+                lastDashUiEmitRef.current = remainingAfter > 0 ? nowPerf : -1;
+                syncDashUi(remainingAfter);
+              }
+
+              if (nextCombo >= 2) {
+                const isRoyalCombo = nextCombo >= 5 && nextCombo % 5 === 0;
+                const comboText = isRoyalCombo
+                  ? `${nextCombo}x REI! · ⚡ DASH`
+                  : wasOnCooldown
+                  ? `${nextCombo}x · ⚡-${(reductionMs / 1000).toFixed(1)}s`
+                  : `${nextCombo}x COMBO!`;
+                pushFloatingText(s.floatingTexts, {
+                  id: Date.now() + Math.random(),
+                  text: comboText,
+                  x: s.player.laneX,
+                  y: PLAYER_BASE_Y - 46,
+                  color: isRoyalCombo ? '#facc15' : wasOnCooldown ? '#34d399' : '#fbbf24',
+                  alpha: 1.0,
+                  life: 0,
+                });
+              }
+
+              onSuccessfulManeuverRef.current?.(res.evasionType, obs.obstacleId, nextCombo);
             }
           } else if (!obs.passed && obs.y > PLAYER_BASE_Y + PLAYER_HEIGHT * 0.85) {
             obs.passed = true;
@@ -2168,7 +2248,16 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           ctx.fillStyle = roadGrad;
           ctx.fillRect(TRACK_LEFT, 0, TRACK_WIDTH, CANV_HEIGHT);
           if (activeWeather.kind === 'light-rain' && activeWeather.intensity > 0.03) {
-            ctx.fillStyle = `rgba(125, 211, 252, ${(0.085 * activeWeather.intensity).toFixed(3)})`;
+            ctx.fillStyle = `rgba(125, 211, 252, ${(0.1 * activeWeather.intensity).toFixed(3)})`;
+            ctx.fillRect(TRACK_LEFT, 0, TRACK_WIDTH, CANV_HEIGHT);
+          } else if (activeWeather.kind === 'snow' && activeWeather.intensity > 0.03) {
+            ctx.fillStyle = `rgba(224, 242, 254, ${(0.24 * activeWeather.intensity).toFixed(3)})`;
+            ctx.fillRect(TRACK_LEFT, 0, TRACK_WIDTH, CANV_HEIGHT);
+          } else if (activeWeather.kind === 'darkness' && activeWeather.intensity > 0.03) {
+            ctx.fillStyle = `rgba(9, 9, 24, ${(0.42 * activeWeather.intensity).toFixed(3)})`;
+            ctx.fillRect(TRACK_LEFT, 0, TRACK_WIDTH, CANV_HEIGHT);
+          } else if (activeWeather.kind === 'clear' && activeWeather.intensity > 0.03) {
+            ctx.fillStyle = `rgba(253, 224, 71, ${(0.055 * activeWeather.intensity).toFixed(3)})`;
             ctx.fillRect(TRACK_LEFT, 0, TRACK_WIDTH, CANV_HEIGHT);
           }
 
@@ -2628,24 +2717,44 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
             ctx.restore();
           }
 
-          // 7b. Efeito Climático 2D (Gotas de Chuva Leve / Rajadas de Vento na Marginal)
+          // 7b. Efeito Climático Aleatório 2D (Chuva / Neve Escorregadia / Escuridão / Rajadas)
           if (s.status === 'running' && activeWeather.intensity > 0.03 && activeWeather.kind !== 'clear') {
             ctx.save();
             const weatherT = currentTime * 0.001;
             const wInt = activeWeather.intensity;
             const windDir = activeWeather.windDirection;
             if (activeWeather.kind === 'light-rain') {
-              ctx.strokeStyle = `rgba(186, 230, 253, ${(0.42 * wInt).toFixed(2)})`;
-              ctx.lineWidth = 1.25;
+              ctx.strokeStyle = `rgba(186, 230, 253, ${(0.5 * wInt).toFixed(2)})`;
+              ctx.lineWidth = 1.35;
               ctx.lineCap = 'round';
               ctx.beginPath();
-              for (let ri = 0; ri < 46; ri++) {
-                const rxBase = ((ri * 89 + weatherT * windDir * 190) % (CANV_WIDTH + 60) + (CANV_WIDTH + 60)) % (CANV_WIDTH + 60) - 30;
-                const ryBase = ((ri * 137 + weatherT * 760) % (CANV_HEIGHT + 40)) - 20;
+              for (let ri = 0; ri < 56; ri++) {
+                const rxBase = ((ri * 89 + weatherT * windDir * 210) % (CANV_WIDTH + 60) + (CANV_WIDTH + 60)) % (CANV_WIDTH + 60) - 30;
+                const ryBase = ((ri * 137 + weatherT * 820) % (CANV_HEIGHT + 40)) - 20;
                 ctx.moveTo(rxBase, ryBase);
-                ctx.lineTo(rxBase + windDir * 5.5, ryBase + 16);
+                ctx.lineTo(rxBase + windDir * 6, ryBase + 18);
               }
               ctx.stroke();
+            } else if (activeWeather.kind === 'snow') {
+              ctx.fillStyle = `rgba(248, 250, 252, ${(0.82 * wInt).toFixed(2)})`;
+              for (let si = 0; si < 52; si++) {
+                const sway = Math.sin(weatherT * 1.9 + si * 0.7) * 14;
+                const sx = ((si * 97 + weatherT * windDir * 42 + sway) % (CANV_WIDTH + 40) + (CANV_WIDTH + 40)) % (CANV_WIDTH + 40) - 20;
+                const sy = ((si * 131 + weatherT * (140 + (si % 5) * 28)) % (CANV_HEIGHT + 30)) - 15;
+                const r = 1.6 + (si % 3) * 1.05;
+                ctx.beginPath();
+                ctx.arc(sx, sy, r, 0, Math.PI * 2);
+                ctx.fill();
+              }
+            } else if (activeWeather.kind === 'darkness') {
+              const spotX = s.player.laneX;
+              const spotY = PLAYER_BASE_Y - 125;
+              const darkGrad = ctx.createRadialGradient(spotX, spotY, 95, spotX, spotY, CANV_HEIGHT * 0.72);
+              darkGrad.addColorStop(0, `rgba(9, 9, 24, ${(0.04 * wInt).toFixed(2)})`);
+              darkGrad.addColorStop(0.55, `rgba(9, 9, 24, ${(0.42 * wInt).toFixed(2)})`);
+              darkGrad.addColorStop(1, `rgba(3, 4, 14, ${(0.76 * wInt).toFixed(2)})`);
+              ctx.fillStyle = darkGrad;
+              ctx.fillRect(0, 0, CANV_WIDTH, CANV_HEIGHT);
             } else {
               ctx.strokeStyle = `rgba(226, 232, 240, ${((0.18 + 0.22 * activeWeather.gustPulse) * wInt).toFixed(2)})`;
               ctx.lineWidth = 1.4;
@@ -2790,14 +2899,21 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           >
             {elapsedSeconds >= HARD_MODE_START_SECONDS ? '🔥 REI' : 'Marginal'}
           </span>
-          {status === 'running' && weatherKindUi !== 'clear' && (() => {
+          {(status === 'running' || status === 'starting') && (() => {
             const badge = getWeatherUiBadge(weatherKindUi, lang);
             return (
               <span
+                data-testid="random-weather-badge"
                 title={badge.effectHint}
                 className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-black tracking-tight ${
-                  weatherKindUi === 'light-rain'
+                  weatherKindUi === 'snow'
+                    ? 'bg-cyan-500/20 border-cyan-300/75 text-cyan-100'
+                    : weatherKindUi === 'darkness'
+                    ? 'bg-indigo-950/90 border-indigo-400/70 text-indigo-200'
+                    : weatherKindUi === 'light-rain'
                     ? 'bg-sky-500/20 border-sky-400/60 text-sky-200'
+                    : weatherKindUi === 'clear'
+                    ? 'bg-amber-500/20 border-amber-400/60 text-amber-200'
                     : 'bg-slate-400/20 border-slate-300/60 text-slate-100'
                 }`}
               >
@@ -2838,8 +2954,30 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           </div>
         )}
 
-        {/* Indicador de Dash (4s cooldown) e 5 Faixas */}
+        {/* Indicador de Combo, Dash (4s cooldown) e 5 Faixas */}
         <div className="flex items-center gap-1.5 shrink-0">
+          {!isSpectating && status === 'running' && maneuverCombo >= 2 && (
+            <div
+              data-testid="maneuver-combo-badge"
+              title={
+                lang === 'pt'
+                  ? 'Combo de manobras — recarrega o Dash mais depressa'
+                  : lang === 'es'
+                  ? 'Combo de maniobras — recarga el Dash más rápido'
+                  : lang === 'fr'
+                  ? 'Combo de figures — recharge le Dash plus vite'
+                  : 'Maneuver combo — recharges Dash faster'
+              }
+              className={`flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-black tabular-nums shadow-sm transition-colors ${
+                maneuverCombo >= 5
+                  ? 'bg-amber-500/25 border-amber-300/80 text-amber-200'
+                  : 'bg-emerald-500/15 border-emerald-400/70 text-emerald-200'
+              }`}
+            >
+              <Flame size={12} className="shrink-0" />
+              <span>{maneuverCombo}x</span>
+            </div>
+          )}
           {!isSpectating && (
             <div
               ref={dashPillRef}
@@ -3187,6 +3325,66 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
         {/* Partículas Framer Motion ao Saltar ou Coletar Moedas */}
         <CanvasMotionParticles bursts={motionBursts} />
 
+        {/* Emotes flutuantes sincronizados da sala */}
+        <div
+          aria-live="polite"
+          data-testid="floating-emotes-overlay"
+          className="pointer-events-none absolute inset-x-0 top-14 bottom-16 z-[25] overflow-hidden"
+        >
+          <AnimatePresence>
+            {activeEmotes.map((evt, idx) => {
+              const liveComp =
+                liveHudRunners.find((c) => c.id === evt.playerId) ||
+                competitors.find((c) => c.id === evt.playerId);
+              const laneIndex = liveComp
+                ? Math.max(0, Math.min(4, liveComp.targetLane ?? liveComp.lane))
+                : typeof evt.lane === 'number'
+                ? Math.max(0, Math.min(4, evt.lane))
+                : 2;
+              const leftPct = 14 + laneIndex * 18;
+              const staggerPct = (idx % 3) * 9;
+              const shortName = (evt.playerName || '').trim().split(/\s+/)[0].slice(0, 12);
+              const borderColor = evt.color || '#f59e0b';
+              return (
+                <motion.div
+                  key={evt.id}
+                  data-testid={`floating-emote-${evt.emoteId}`}
+                  initial={
+                    shouldReduceMotion
+                      ? { opacity: 0 }
+                      : { opacity: 0, y: 20, scale: 0.7 }
+                  }
+                  animate={
+                    shouldReduceMotion
+                      ? { opacity: 1 }
+                      : { opacity: [0, 1, 1, 0], y: -64, scale: [0.7, 1.08, 1, 0.94] }
+                  }
+                  exit={{ opacity: 0 }}
+                  transition={{
+                    duration: shouldReduceMotion ? 0.35 : 2.1,
+                    ease: [0.22, 1, 0.36, 1],
+                  }}
+                  style={{
+                    left: `${leftPct}%`,
+                    bottom: `${22 + staggerPct}%`,
+                    borderColor,
+                  }}
+                  className="absolute -translate-x-1/2 px-2.5 py-1 rounded-full bg-zinc-950/90 border shadow-lg flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <span className="text-base leading-none" aria-hidden="true">
+                    {getEmoteGlyph(evt.emoteId)}
+                  </span>
+                  {shortName && (
+                    <span className="text-[10px] font-bold text-zinc-100 leading-none">
+                      {shortName}
+                    </span>
+                  )}
+                </motion.div>
+              );
+            })}
+          </AnimatePresence>
+        </div>
+
         {/* HUD Telemetria em Tempo Real no Modo 3D (sem backdrop-blur para não pesar na GPU WebGL) */}
         {status === 'running' && viewMode === '3d' && (
           <div className="absolute top-2.5 inset-x-2.5 flex items-center justify-between gap-1.5 pointer-events-none z-20 font-mono">
@@ -3262,12 +3460,18 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
               <span className="text-[8px] font-bold text-slate-300 tabular-nums">
                 {t.canvas.distLabel}: {Math.round(stateRef.current.playerDistance)}m
               </span>
-              {weatherKindUi !== 'clear' && (() => {
+              {(() => {
                 const badge = getWeatherUiBadge(weatherKindUi, lang);
                 return (
                   <span
                     className={`mt-0.5 text-[8px] font-black uppercase ${
-                      weatherKindUi === 'light-rain' ? 'text-sky-300' : 'text-slate-200'
+                      weatherKindUi === 'snow'
+                        ? 'text-cyan-200'
+                        : weatherKindUi === 'darkness'
+                        ? 'text-indigo-300'
+                        : weatherKindUi === 'light-rain'
+                        ? 'text-sky-300'
+                        : 'text-amber-300'
                     }`}
                   >
                     {badge.icon} {badge.label}

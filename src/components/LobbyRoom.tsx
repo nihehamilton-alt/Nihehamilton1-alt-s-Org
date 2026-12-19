@@ -25,6 +25,8 @@ import {
   Crown,
   Wifi,
   WifiOff,
+  CheckCircle2,
+  Clock,
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import jsQR from 'jsqr';
@@ -93,6 +95,7 @@ interface LobbyRoomProps {
   chatMessages?: RoomChatMessage[];
   onSendChatMessage?: (text: string) => void;
   localPlayerId?: string;
+  onToggleReady?: (ready: boolean) => void;
 }
 
 function formatEditableRoomBet(kz: number, decimals: number, rate: number): string {
@@ -139,6 +142,7 @@ export const LobbyRoom: React.FC<LobbyRoomProps> = ({
   chatMessages = [],
   onSendChatMessage,
   localPlayerId = '',
+  onToggleReady,
 }) => {
   const { lang, currency, currencyMeta, t, rates, formatMoney } = useI18n();
   const mpStrings = useMemo(() => getMultiplayerStrings(lang), [lang]);
@@ -1222,10 +1226,46 @@ export const LobbyRoom: React.FC<LobbyRoomProps> = ({
                             </span>
                           )}
                         </div>
+                        {!comp.isBot && competitors.filter((c) => !c.isBot).length >= 2 && (
+                          <span
+                            data-testid={`lobby-player-ready-${comp.id}`}
+                            className={`mt-0.5 inline-flex items-center gap-1 text-[9px] font-mono font-bold ${
+                              comp.rematchReady ? 'text-emerald-300' : 'text-zinc-400'
+                            }`}
+                          >
+                            {comp.rematchReady ? (
+                              <>
+                                <CheckCircle2 size={10} className="shrink-0" aria-hidden="true" />
+                                <span>
+                                  {lang.slice(0, 2) === 'pt'
+                                    ? 'Pronto'
+                                    : lang.slice(0, 2) === 'es'
+                                    ? 'Listo'
+                                    : lang.slice(0, 2) === 'fr'
+                                    ? 'Prêt'
+                                    : 'Ready'}
+                                </span>
+                              </>
+                            ) : (
+                              <>
+                                <Clock size={10} className="shrink-0" aria-hidden="true" />
+                                <span>
+                                  {lang.slice(0, 2) === 'pt'
+                                    ? 'A aguardar'
+                                    : lang.slice(0, 2) === 'es'
+                                    ? 'Esperando'
+                                    : lang.slice(0, 2) === 'fr'
+                                    ? 'En attente'
+                                    : 'Not ready'}
+                                </span>
+                              </>
+                            )}
+                          </span>
+                        )}
                         {!comp.isPlayer && !comp.isBot && (
                           <span
                             data-testid={`lobby-player-signal-${comp.id}`}
-                            className={`mt-1 inline-flex items-center gap-1 text-[9px] font-mono font-semibold ${
+                            className={`mt-0.5 inline-flex items-center gap-1 text-[9px] font-mono font-semibold ${
                               comp.connected === false ? 'text-amber-300' : 'text-emerald-300'
                             }`}
                           >
@@ -1600,36 +1640,122 @@ export const LobbyRoom: React.FC<LobbyRoomProps> = ({
             </div>
           )}
 
-          {canControlRoom ? (
-            <button
-              type="button"
-              disabled={
-                competitors.length < 2 ||
-                Boolean(arenaBetError) ||
-                serverRaceStatus === 'running' ||
-                serverRaceStatus === 'starting'
-              }
-              onClick={onStartRace}
-              className="w-full py-4 rounded-2xl game-btn-gold text-zinc-950 font-black text-base uppercase tracking-wider cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed active:scale-[0.99]"
-            >
-              {`${t.lobby.startArenaBtn} (${competitors.length}/${maxPlayers})`}
-            </button>
-          ) : (
-            <div
-              data-testid="lobby-waiting-host-banner"
-              className="w-full py-3.5 px-4 rounded-2xl game-subplate border border-amber-500/40 text-amber-200 flex flex-col items-center justify-center text-center gap-1"
-            >
-              <span className="text-xs font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
-                <span>⏳</span>
-                <span>
-                  {mpStrings.waitingHostToStartBtn} ({roomConfig.hostName})
-                </span>
-              </span>
-              <span className="text-[10px] font-mono text-zinc-400">
-                👑 {mpStrings.onlyHostCanStart}
-              </span>
-            </div>
-          )}
+          {(() => {
+            const humanPlayers = competitors.filter((c) => !c.isBot);
+            const readyCount = humanPlayers.filter((c) => Boolean(c.rematchReady)).length;
+            const localComp = competitors.find((c) => c.isPlayer);
+            const isLocalReady = Boolean(localComp?.rematchReady);
+            const readyShortLabel =
+              lang.slice(0, 2) === 'pt'
+                ? 'Prontos'
+                : lang.slice(0, 2) === 'es'
+                ? 'Listos'
+                : lang.slice(0, 2) === 'fr'
+                ? 'Prêts'
+                : 'Ready';
+
+            if (canControlRoom) {
+              return (
+                <div className="flex flex-col gap-2">
+                  {humanPlayers.length >= 2 && (
+                    <div
+                      data-testid="lobby-ready-summary"
+                      className="flex items-center justify-between px-3 py-1.5 rounded-xl game-subplate border border-zinc-700/80 text-[11px] font-mono"
+                    >
+                      <span className="flex items-center gap-1.5 text-zinc-300">
+                        <CheckCircle2
+                          size={13}
+                          className={
+                            readyCount === humanPlayers.length
+                              ? 'text-emerald-400'
+                              : 'text-amber-300'
+                          }
+                        />
+                        <span>{readyShortLabel}</span>
+                      </span>
+                      <span className="font-black tabular-nums text-emerald-300">
+                        {readyCount}/{humanPlayers.length}
+                      </span>
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    disabled={
+                      competitors.length < 2 ||
+                      Boolean(arenaBetError) ||
+                      serverRaceStatus === 'running' ||
+                      serverRaceStatus === 'starting'
+                    }
+                    onClick={onStartRace}
+                    className="w-full py-4 rounded-2xl game-btn-gold text-zinc-950 font-black text-base uppercase tracking-wider cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed active:scale-[0.99]"
+                  >
+                    {`${t.lobby.startArenaBtn} (${competitors.length}/${maxPlayers})`}
+                  </button>
+                </div>
+              );
+            }
+
+            return (
+              <div className="flex flex-col gap-2">
+                {onToggleReady && (
+                  <button
+                    type="button"
+                    data-testid="lobby-toggle-ready-btn"
+                    onClick={() => onToggleReady(!isLocalReady)}
+                    disabled={serverRaceStatus === 'running' || serverRaceStatus === 'starting'}
+                    className={`w-full py-3 rounded-2xl border font-black text-sm uppercase tracking-wider cursor-pointer flex items-center justify-center gap-2 transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
+                      isLocalReady
+                        ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200 hover:bg-emerald-500/30'
+                        : 'bg-amber-500/20 border-amber-400/80 text-amber-200 hover:bg-amber-500/30'
+                    }`}
+                  >
+                    {isLocalReady ? (
+                      <>
+                        <CheckCircle2 size={16} className="shrink-0" />
+                        <span>
+                          {lang.slice(0, 2) === 'pt'
+                            ? 'Pronto! (Cancelar)'
+                            : lang.slice(0, 2) === 'es'
+                            ? '¡Listo! (Cancelar)'
+                            : lang.slice(0, 2) === 'fr'
+                            ? 'Prêt ! (Annuler)'
+                            : 'Ready! (Cancel)'}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <Clock size={16} className="shrink-0" />
+                        <span>
+                          {lang.slice(0, 2) === 'pt'
+                            ? 'Estou Pronto'
+                            : lang.slice(0, 2) === 'es'
+                            ? 'Estoy Listo'
+                            : lang.slice(0, 2) === 'fr'
+                            ? 'Je suis prêt'
+                            : 'I am Ready'}
+                        </span>
+                      </>
+                    )}
+                  </button>
+                )}
+                <div
+                  data-testid="lobby-waiting-host-banner"
+                  className="w-full py-3.5 px-4 rounded-2xl game-subplate border border-amber-500/40 text-amber-200 flex flex-col items-center justify-center text-center gap-1"
+                >
+                  <span className="text-xs font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                    <span>⏳</span>
+                    <span>
+                      {mpStrings.waitingHostToStartBtn} ({roomConfig.hostName})
+                    </span>
+                  </span>
+                  <span className="text-[10px] font-mono text-zinc-400">
+                    👑 {mpStrings.onlyHostCanStart}
+                    {humanPlayers.length >= 2 ? ` · ${readyShortLabel} ${readyCount}/${humanPlayers.length}` : ''}
+                  </span>
+                </div>
+              </div>
+            );
+          })()}
         </div>
       )}
 

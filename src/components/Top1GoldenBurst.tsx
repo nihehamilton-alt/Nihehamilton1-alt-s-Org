@@ -27,15 +27,6 @@ interface GoldenConfettiParticle {
   duration: number;
 }
 
-interface AmbientGlint {
-  id: number;
-  left: string;
-  top: string;
-  size: number;
-  delay: number;
-  duration: number;
-}
-
 const GOLD_PALETTE = [
   { color: '#fde047', glow: 'rgba(253, 224, 71, 0.85)' },
   { color: '#facc15', glow: 'rgba(250, 204, 21, 0.9)' },

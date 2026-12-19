@@ -18,7 +18,11 @@ import {
   PlayerAction,
   RoomChatMessage,
   RoomDesyncAlert,
+  RaceEmoteId,
+  RaceEmoteEvent,
+  RaceThemeKind,
 } from './types/game';
+import { recordRaceResult, type PersonalRecordsUpdate } from './utils/personalRecords';
 import { getMultiplayerStrings } from './utils/multiplayerStrings';
 import { ClientTelemetryValidator } from './utils/telemetryValidator';
 import { Trash2, Shuffle, Lock, Users, Share2, Check, QrCode, Download, X, Copy, Camera, LogOut, Loader2 } from 'lucide-react';
@@ -39,6 +43,7 @@ import {
   CHEER_CLIP_ORDER,
   type CheerTriggerEvent,
 } from './components/RaceSoundboard';
+import { QuickEmoteBar } from './components/QuickEmoteBar';
 import { BettingPanel } from './components/BettingPanel';
 import { RulesModal } from './components/RulesModal';
 import { HowToPlayTutorialModal } from './components/HowToPlayTutorialModal';
@@ -535,7 +540,7 @@ export default function App() {
   const [isLocalRoomHost, setIsLocalRoomHost] = useState<boolean>(
     () => isInitialLocalCreator
   );
-  const [isEditingRoomOrProfile, setIsEditingRoomOrProfile] = useState<boolean>(false);
+  const [_isEditingRoomOrProfile, setIsEditingRoomOrProfile] = useState<boolean>(false);
   const [waitingForOpponent, setWaitingForOpponent] = useState<boolean>(false);
   const [waitingOpponentNames, setWaitingOpponentNames] = useState<string[]>([]);
   const [authoritativeRankings, setAuthoritativeRankings] = useState<RoomStandingEntry[] | null>(null);
@@ -596,6 +601,7 @@ export default function App() {
       sessionStatus?: 'normal' | 'investigating';
       isSpectating?: boolean;
       telemetryUpdatedAt?: number;
+      rematchReady?: boolean;
     }>;
   } | null>(null);
   const applyServerRoomStateRef = useRef<((forceCompetitorSync?: boolean) => void) | null>(null);
@@ -1707,6 +1713,18 @@ export default function App() {
         return updated;
       });
 
+      if (!spectatedOutcome) {
+        const myFinishedComp = displayCompetitors.find((c) => c.isPlayer);
+        const recUpdate = recordRaceResult({
+          distance: myFinishedComp?.progressDistance ?? 0,
+          maxCombo: maxComboThisRaceRef.current,
+          rank,
+          hits: performance?.hitCount ?? 0,
+          theme: lastRaceThemeRef.current,
+        });
+        setPersonalRecordsUpdate(recUpdate);
+      }
+
       saveRaceRecord({
         roomCode: roomConfig.code,
         roomTitle: roomConfig.title,
@@ -2452,17 +2470,93 @@ export default function App() {
     });
   }, []);
 
+  const [maneuverCombo, setManeuverCombo] = useState<number>(0);
+  const maxComboThisRaceRef = useRef<number>(0);
+  const lastRaceThemeRef = useRef<RaceThemeKind>('sun');
+  const [personalRecordsUpdate, setPersonalRecordsUpdate] = useState<PersonalRecordsUpdate | null>(null);
+  const [activeEmotes, setActiveEmotes] = useState<RaceEmoteEvent[]>([]);
+  const emoteTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const lastLocalEmoteAtRef = useRef<number>(0);
+
+  const pushFloatingEmote = useCallback((evt: RaceEmoteEvent) => {
+    setActiveEmotes((prev) => [...prev.slice(-5), evt]);
+    const prevTimer = emoteTimersRef.current.get(evt.id);
+    if (prevTimer) clearTimeout(prevTimer);
+    const timer = setTimeout(() => {
+      emoteTimersRef.current.delete(evt.id);
+      setActiveEmotes((prev) => prev.filter((item) => item.id !== evt.id));
+    }, 2350);
+    emoteTimersRef.current.set(evt.id, timer);
+  }, []);
+
+  useEffect(() => {
+    const timers = emoteTimersRef.current;
+    return () => {
+      timers.forEach((timer) => clearTimeout(timer));
+      timers.clear();
+    };
+  }, []);
+
+  const handleSendEmote = useCallback(
+    (emoteId: RaceEmoteId) => {
+      const now = Date.now();
+      if (now - lastLocalEmoteAtRef.current < 650) return;
+      lastLocalEmoteAtRef.current = now;
+
+      const myComp = competitorsRef.current.find((c) => c.isPlayer);
+      const myAvatar = AVATARS.find((a) => a.id === selectedAvatarId) || AVATARS[0];
+      const localEvt: RaceEmoteEvent = {
+        id: `local-${now}-${Math.random().toString(36).slice(2, 6)}`,
+        roomCode: roomConfig.code,
+        playerId: myComp?.id || getSessionPlayerId() || 'local',
+        playerName: myComp?.name || playerName || 'Tu',
+        avatarId: myComp?.avatarId || myAvatar.id,
+        color: myComp?.color || myAvatar.color || '#f59e0b',
+        emoteId,
+        lane: myComp?.targetLane ?? myComp?.lane ?? 2,
+        sentAt: now,
+      };
+      pushFloatingEmote(localEvt);
+
+      const ws = roomWsRef.current;
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        try {
+          ws.send(JSON.stringify({ type: 'room:emote', emoteId }));
+        } catch {
+          // Ignore transient WS send error; local feedback already shown
+        }
+      }
+    },
+    [playerName, pushFloatingEmote, roomConfig.code, selectedAvatarId]
+  );
+
   useEffect(() => {
     if (status === 'starting') {
       setCheerCount(0);
       setLastManeuverEvent(null);
+      setManeuverCombo(0);
+      maxComboThisRaceRef.current = 0;
+      setPersonalRecordsUpdate(null);
+      setActiveEmotes([]);
+      emoteTimersRef.current.forEach((timer) => clearTimeout(timer));
+      emoteTimersRef.current.clear();
       cheerRotationIdxRef.current = 0;
       lastAutoCheerAtRef.current = 0;
     }
   }, [status, roundNonce]);
 
+  const handleComboReset = useCallback(() => {
+    setManeuverCombo(0);
+  }, []);
+
   const handleSuccessfulManeuver = useCallback(
-    (maneuver: 'jump' | 'slide', obstacleId: string) => {
+    (maneuver: 'jump' | 'slide', obstacleId: string, comboCount?: number) => {
+      const effectiveCombo = Math.max(1, comboCount ?? 1);
+      if (effectiveCombo > maxComboThisRaceRef.current) {
+        maxComboThisRaceRef.current = effectiveCombo;
+      }
+      setManeuverCombo(effectiveCombo);
+
       const now = Date.now();
       if (now - lastAutoCheerAtRef.current < 420) return;
       lastAutoCheerAtRef.current = now;
@@ -2470,15 +2564,21 @@ export default function App() {
       const mode = selectedClipModeRef.current;
       let clipId: CheerClipId;
       if (mode === 'rotate') {
-        const idx = cheerRotationIdxRef.current % CHEER_CLIP_ORDER.length;
-        clipId = CHEER_CLIP_ORDER[idx];
-        cheerRotationIdxRef.current = idx + 1;
+        if (effectiveCombo >= 5 && effectiveCombo % 5 === 0) {
+          clipId = 'anthem';
+        } else {
+          const idx = cheerRotationIdxRef.current % CHEER_CLIP_ORDER.length;
+          clipId = CHEER_CLIP_ORDER[idx];
+          cheerRotationIdxRef.current = idx + 1;
+        }
       } else {
         clipId = mode;
       }
 
       if (autoCheerEnabledRef.current) {
-        sounds.playCheerClip(clipId, 0.92);
+        const gainScale =
+          effectiveCombo >= 5 ? 1.0 : effectiveCombo >= 3 ? 0.96 : 0.86;
+        sounds.playCheerClip(clipId, gainScale);
       }
 
       setCheerCount((prev) => prev + 1);
@@ -2487,6 +2587,7 @@ export default function App() {
         maneuver,
         clipId,
         obstacleId,
+        combo: effectiveCombo,
       });
     },
     []
@@ -3357,6 +3458,7 @@ export default function App() {
       sessionStatus?: 'normal' | 'investigating';
       isSpectating?: boolean;
       telemetryUpdatedAt?: number;
+      rematchReady?: boolean;
     };
 
     type ServerRoomPayload = {
@@ -3661,6 +3763,7 @@ export default function App() {
               sessionStatus:
                 activeInvestigations[p.id]?.sessionStatus ?? p.sessionStatus ?? 'normal',
               isSpectating: Boolean(p.isSpectating),
+              rematchReady: Boolean(p.rematchReady),
               stumbling: false,
               finished: false,
             };
@@ -3678,6 +3781,7 @@ export default function App() {
             profileReady: !needsInviteOnboardingRef.current,
             betAmount: shouldAdoptServerBet ? serverBet : betAmountRef.current,
             isSpectating: Boolean(meOnServer?.isSpectating),
+            rematchReady: Boolean(meOnServer?.rematchReady),
           });
           for (const remoteFriend of humanCompetitors) {
             if (combined.length >= serverMax) break;
@@ -4038,6 +4142,12 @@ export default function App() {
           message?: RoomChatMessage;
           alert?: RoomDesyncAlert;
           desyncAlerts?: RoomDesyncAlert[];
+          id?: string;
+          playerName?: string;
+          avatarId?: string;
+          color?: string;
+          emoteId?: RaceEmoteId | string;
+          sentAt?: number;
         };
 
         if (msg.type === 'room:pong' && typeof msg.serverTime === 'number') {
@@ -4181,6 +4291,32 @@ export default function App() {
                 serverTime: msg.serverTime,
               });
             }
+          }
+          return;
+        }
+
+        if (msg.type === 'room:emote' && msg.playerId && msg.playerId !== myId && msg.emoteId) {
+          const validEmotes = new Set<RaceEmoteId>(['fire', 'crown', 'laugh', 'bolt', 'clap']);
+          if (validEmotes.has(msg.emoteId as RaceEmoteId)) {
+            const matchedComp = competitorsRef.current.find((c) => c.id === msg.playerId);
+            const safeLane =
+              typeof msg.lane === 'number' && Number.isFinite(msg.lane)
+                ? (Math.max(0, Math.min(4, Math.round(msg.lane))) as Lane)
+                : matchedComp?.targetLane ?? matchedComp?.lane ?? 2;
+            pushFloatingEmote({
+              id:
+                typeof msg.id === 'string' && msg.id
+                  ? msg.id
+                  : `remote-${msg.playerId}-${Date.now()}`,
+              roomCode: msg.roomCode,
+              playerId: msg.playerId,
+              playerName: msg.playerName || matchedComp?.name || 'Corredor',
+              avatarId: msg.avatarId || matchedComp?.avatarId,
+              color: msg.color || matchedComp?.color || '#38bdf8',
+              emoteId: msg.emoteId as RaceEmoteId,
+              lane: safeLane,
+              sentAt: typeof msg.sentAt === 'number' ? msg.sentAt : Date.now(),
+            });
           }
           return;
         }
@@ -5123,6 +5259,7 @@ export default function App() {
               onFinish={handleRaceFinish}
               onCoinCollected={handleCoinCollected}
               onSuccessfulManeuver={handleSuccessfulManeuver}
+              onComboReset={handleComboReset}
               onTimeUpdate={(sec) => setElapsedSeconds(sec)}
               onCompetitorsProgress={isSpectating ? setLiveCanvasRunners : undefined}
               onRankUpdate={(rank) => setUserRank(rank)}
@@ -5140,6 +5277,10 @@ export default function App() {
               onSelectSpectatedRunner={setSpectatedRunnerId}
               onExitSpectator={handleExitSpectatorMode}
               onOpenSpectatorOverview={() => setSpectatorOverviewOpen(true)}
+              activeEmotes={activeEmotes}
+              onThemeResolved={(theme) => {
+                lastRaceThemeRef.current = theme;
+              }}
             />
             <AnimatePresence>
               {showStartToRunTransition && (
@@ -5176,6 +5317,12 @@ export default function App() {
             </AnimatePresence>
           </div>
 
+          <QuickEmoteBar
+            status={status}
+            roomConnected={Boolean(serverRoomConnected)}
+            onSendEmote={handleSendEmote}
+          />
+
           <RaceSoundboard
             status={status}
             soundEnabled={soundEnabled && volume > 0}
@@ -5186,6 +5333,7 @@ export default function App() {
             onSelectClipMode={setSelectedClipMode}
             onManualTrigger={handleManualCheerTrigger}
             cheerCount={cheerCount}
+            maneuverCombo={maneuverCombo}
           />
         </section>
 
@@ -5382,6 +5530,19 @@ export default function App() {
               chatMessages={roomChatMessages}
               onSendChatMessage={handleSendRoomChatMessage}
               localPlayerId={getSessionPlayerId()}
+              onToggleReady={(ready) => {
+                setCompetitors((prev) =>
+                  prev.map((c) => (c.isPlayer ? { ...c, rematchReady: ready } : c))
+                );
+                const ws = roomWsRef.current;
+                if (ws && ws.readyState === WebSocket.OPEN) {
+                  try {
+                    ws.send(JSON.stringify({ type: 'room:ready', ready }));
+                  } catch {
+                    // Ignore transient WS error
+                  }
+                }
+              }}
             />
           </div>
         )}
@@ -5405,6 +5566,7 @@ export default function App() {
               onBackToLobby={handleReturnToLobby}
               isDemo={isDemo}
               isSpectator={wasSpectatorOutcome}
+              personalRecordsUpdate={personalRecordsUpdate}
               canPlayAgain={
                 !wasSpectatorOutcome &&
                 balance >= betAmount &&

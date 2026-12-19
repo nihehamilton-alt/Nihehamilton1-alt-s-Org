@@ -10,6 +10,7 @@ export interface CheerTriggerEvent {
   maneuver: 'jump' | 'slide';
   clipId: CheerClipId;
   obstacleId?: string;
+  combo?: number;
 }
 
 export const CHEER_CLIP_ORDER: CheerClipId[] = ['roar', 'clap', 'horn', 'vuvuzela', 'anthem'];
@@ -76,6 +77,7 @@ interface RaceSoundboardProps {
   onSelectClipMode: (mode: CheerClipId | 'rotate') => void;
   onManualTrigger: (clipId: CheerClipId) => void;
   cheerCount: number;
+  maneuverCombo?: number;
 }
 
 export const RaceSoundboard: React.FC<RaceSoundboardProps> = ({
@@ -88,6 +90,7 @@ export const RaceSoundboard: React.FC<RaceSoundboardProps> = ({
   onSelectClipMode,
   onManualTrigger,
   cheerCount,
+  maneuverCombo = 0,
 }) => {
   const { lang } = useI18n();
   const shouldReduceMotion = useReducedMotion();
@@ -130,7 +133,7 @@ export const RaceSoundboard: React.FC<RaceSoundboardProps> = ({
         mixTooltip: 'Rotar automáticamente los 5 clips al esquivar obstáculos',
         autoTooltip: 'Activar o silenciar aplausos automáticos en maniobras',
         jumpCleared: 'Salto limpio',
-        slideCleared: 'Deslize limpio',
+        slideCleared: 'Deslizamiento limpio',
         cheersUnit: cheerCount === 1 ? 'ovación' : 'ovaciones',
         mutedHint: 'Audio principal silenciado',
         clips: {
@@ -241,6 +244,14 @@ export const RaceSoundboard: React.FC<RaceSoundboardProps> = ({
             ) : lastManeuverEvent && status === 'running' ? (
               <>
                 <span className="text-amber-300 font-medium">{maneuverText}</span>
+                {maneuverCombo >= 2 && (
+                  <>
+                    <span aria-hidden="true"> · </span>
+                    <span className="text-emerald-300 font-semibold">
+                      Combo {maneuverCombo}x · Dash+
+                    </span>
+                  </>
+                )}
                 <span aria-hidden="true"> · </span>
                 <span>{activeClipLabel}</span>
                 <span aria-hidden="true"> · </span>

@@ -1710,21 +1710,31 @@ export const ThreeCanvas: React.FC<ThreeCanvasProps> = (props) => {
       const weather = isRunning ? live?.weather : undefined;
       const weatherIntensity = weather?.intensity ?? 0;
       const isRainWeather = weather?.kind === 'light-rain' && weatherIntensity > 0.02;
+      const isSnowWeather = weather?.kind === 'snow' && weatherIntensity > 0.02;
+      const isDarkWeather = weather?.kind === 'darkness' && weatherIntensity > 0.02;
       const isWindWeather = weather?.kind === 'wind-gust' && weatherIntensity > 0.02;
 
-      // Resposta atmosférica ao clima (neblina costeira, iluminação e reflexo de asfalto húmido)
+      // Resposta atmosférica ao tema aleatório (sol, chuva, neve escorregadia, escuridão)
       if (scene.fog) {
-        const targetFogDensity = isRainWeather
-          ? 0.011 + 0.005 * weatherIntensity
+        const targetFogDensity = isDarkWeather
+          ? 0.024 + 0.008 * weatherIntensity
+          : isSnowWeather
+          ? 0.017 + 0.007 * weatherIntensity
+          : isRainWeather
+          ? 0.012 + 0.005 * weatherIntensity
           : isWindWeather
           ? 0.011 + 0.0022 * weatherIntensity
-          : 0.011;
+          : 0.010;
         const fogExp = scene.fog as THREE.FogExp2;
         fogExp.density = THREE.MathUtils.damp(fogExp.density, targetFogDensity, 4.5, dt);
       }
       const baseSunIntensity = currentIsNight ? 0.95 : 1.35;
-      const targetSunIntensity = isRainWeather
-        ? baseSunIntensity * (1 - 0.24 * weatherIntensity)
+      const targetSunIntensity = isDarkWeather
+        ? 0.32
+        : isSnowWeather
+        ? 1.48
+        : isRainWeather
+        ? baseSunIntensity * (1 - 0.28 * weatherIntensity)
         : baseSunIntensity;
       sunMoonLight.intensity = THREE.MathUtils.damp(
         sunMoonLight.intensity,
@@ -1732,7 +1742,11 @@ export const ThreeCanvas: React.FC<ThreeCanvasProps> = (props) => {
         5,
         dt
       );
-      const targetRoadRoughness = isRainWeather ? 0.82 - 0.42 * weatherIntensity : 0.82;
+      const targetRoadRoughness = isSnowWeather
+        ? 0.22
+        : isRainWeather
+        ? 0.82 - 0.44 * weatherIntensity
+        : 0.82;
       roadMat.roughness = THREE.MathUtils.damp(roadMat.roughness, targetRoadRoughness, 5, dt);
 
       // Rolagem real da pista, texturas & palmeiras sincronizada à velocidade real

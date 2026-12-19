@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
-import { Share2, Check, LogOut, Crown } from 'lucide-react';
+import { Share2, Check, LogOut, Crown, Timer, Award, Lock } from 'lucide-react';
+import { TOTAL_GAME_TIME_SECONDS } from '../game/constants';
+import type { PersonalRecordsUpdate, MasteryMedalId } from '../utils/personalRecords';
 import {
   Competitor,
   ThreeTorneirasSplit,
@@ -33,6 +35,7 @@ interface ResultsPodiumProps {
   canPlayAgain?: boolean;
   returnTarget?: 'room' | 'lobby';
   isSpectator?: boolean;
+  personalRecordsUpdate?: PersonalRecordsUpdate | null;
 }
 
 // ============================================================================
@@ -208,6 +211,7 @@ export const ResultsPodium: React.FC<ResultsPodiumProps> = ({
   canPlayAgain = true,
   returnTarget = 'lobby',
   isSpectator = false,
+  personalRecordsUpdate = null,
 }) => {
   const { lang, t, formatMoney } = useI18n();
   const mpStrings = useMemo(() => getMultiplayerStrings(lang), [lang]);
@@ -379,6 +383,8 @@ export const ResultsPodium: React.FC<ResultsPodiumProps> = ({
   }, [authoritativeRankings, competitors]);
 
   const breakdownRows = useMemo(() => {
+    const leaderDist = sorted[0]?.progressDistance ?? 0;
+    const avgSpeedMps = leaderDist > 1 ? leaderDist / Math.max(1, TOTAL_GAME_TIME_SECONDS) : 18;
     return sorted.map((runner, idx) => {
       const rank = idx + 1;
       const auth = authoritativeRankings?.find((a) => a.id === runner.id);
@@ -392,11 +398,15 @@ export const ResultsPodium: React.FC<ResultsPodiumProps> = ({
           : rank === 3
           ? threeTorneiras.thirdPrizeKz
           : 0);
+      const gapMeters = Math.max(0, leaderDist - runner.progressDistance);
+      const gapMs = Math.round((gapMeters / Math.max(4, avgSpeedMps)) * 1000);
       return {
         runner,
         rank,
         betAmount: runnerBet,
         payoutKz: runnerPayout,
+        gapMeters,
+        gapMs,
       };
     });
   }, [
@@ -407,6 +417,41 @@ export const ResultsPodium: React.FC<ResultsPodiumProps> = ({
     threeTorneiras.secondPrizeKz,
     threeTorneiras.thirdPrizeKz,
   ]);
+
+  const photoFinishTop = useMemo(() => breakdownRows.slice(0, 3), [breakdownRows]);
+  const isClosePhotoFinish =
+    photoFinishTop.length >= 2 && photoFinishTop[1].gapMeters <= 12;
+  const formatGapTime = (ms: number) =>
+    ms >= 1000 ? `+${(ms / 1000).toFixed(2)}s` : `+${ms}ms`;
+  const langCode = (lang || 'pt').slice(0, 2);
+  const photoFinishLabels =
+    langCode === 'pt'
+      ? {
+          title: 'Photo Finish',
+          closeBadge: 'Decidido ao milímetro',
+          leaderTag: 'Líder',
+          gapHint: 'Diferença exata para o 1º lugar',
+        }
+      : langCode === 'es'
+      ? {
+          title: 'Photo Finish',
+          closeBadge: 'Decidido al milímetro',
+          leaderTag: 'Líder',
+          gapHint: 'Diferencia exacta respecto al 1º',
+        }
+      : langCode === 'fr'
+      ? {
+          title: 'Photo Finish',
+          closeBadge: 'Au millimètre',
+          leaderTag: 'Vainqueur',
+          gapHint: 'Écart exact avec le 1er',
+        }
+      : {
+          title: 'Photo Finish',
+          closeBadge: 'Razor close',
+          leaderTag: 'Winner',
+          gapHint: 'Exact margin behind 1st',
+        };
 
   const netResultKz = userWonPayout - betAmountKz;
 
@@ -1103,6 +1148,94 @@ export const ResultsPodium: React.FC<ResultsPodiumProps> = ({
             </motion.div>
           )}
 
+        {/* Photo Finish: Diferença exata em metros e milissegundos entre os primeiros */}
+        {photoFinishTop.length >= 2 && (
+          <div
+            data-testid="photo-finish-card"
+            className={`game-subplate rounded-2xl p-3 flex flex-col gap-2 font-mono border ${
+              isClosePhotoFinish ? 'border-amber-400/65' : 'border-zinc-700/80'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2 px-1">
+              <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-amber-300">
+                <Timer size={13} className="shrink-0" />
+                <span>{photoFinishLabels.title}</span>
+                {isClosePhotoFinish && (
+                  <span className="text-emerald-300 font-bold normal-case tracking-normal">
+                    · {photoFinishLabels.closeBadge}
+                  </span>
+                )}
+              </div>
+              <span className="text-[9px] text-zinc-400 hidden sm:inline">
+                {photoFinishLabels.gapHint}
+              </span>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              {photoFinishTop.map(({ runner, rank, gapMeters, gapMs }) => {
+                const leaderDist = photoFinishTop[0]?.runner.progressDistance || 1;
+                const widthPct = Math.max(
+                  12,
+                  Math.min(100, (runner.progressDistance / Math.max(1, leaderDist)) * 100)
+                );
+                return (
+                  <div key={runner.id} className="flex flex-col gap-0.5 px-1">
+                    <div className="flex items-center justify-between gap-2 text-[10px]">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span
+                          className={`font-black w-5 shrink-0 ${
+                            rank === 1
+                              ? 'text-amber-300'
+                              : rank === 2
+                              ? 'text-sky-300'
+                              : 'text-orange-300'
+                          }`}
+                        >
+                          {rank}º
+                        </span>
+                        <span className="font-sans font-bold text-zinc-100 truncate">
+                          {renderRunnerName(runner)}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0 tabular-nums">
+                        <span className="text-zinc-300">
+                          {runner.progressDistance.toFixed(1)}m
+                        </span>
+                        {rank === 1 ? (
+                          <span className="text-amber-300 font-black text-[9px] uppercase">
+                            {photoFinishLabels.leaderTag}
+                          </span>
+                        ) : (
+                          <span
+                            data-testid={`photo-finish-gap-${rank}`}
+                            className={`font-bold text-[10px] ${
+                              gapMeters <= 5 ? 'text-emerald-300' : 'text-zinc-400'
+                            }`}
+                          >
+                            -{gapMeters.toFixed(1)}m · {formatGapTime(gapMs)}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="w-full h-1.5 rounded-full bg-zinc-900 overflow-hidden relative">
+                      <div
+                        className={`h-full rounded-full ${
+                          rank === 1
+                            ? 'bg-amber-400'
+                            : rank === 2
+                            ? 'bg-sky-400'
+                            : 'bg-orange-400'
+                        }`}
+                        style={{ width: `${widthPct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {/* Tabela Completa: Quanto Cada Corredor Apostou e Ganhou */}
         <div className="game-subplate rounded-2xl p-3 flex flex-col gap-2 font-mono text-xs border border-amber-500/25">
           <div className="flex items-center justify-between text-[10px] text-amber-400 uppercase tracking-wider font-black px-1">
@@ -1120,7 +1253,7 @@ export const ResultsPodium: React.FC<ResultsPodiumProps> = ({
           </div>
 
           <div className="flex flex-col gap-1">
-            {breakdownRows.map(({ runner, rank, betAmount: rBet, payoutKz }, idx) => (
+            {breakdownRows.map(({ runner, rank, betAmount: rBet, payoutKz, gapMeters }, idx) => (
               <motion.div
                 key={runner.id}
                 initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}
@@ -1171,8 +1304,13 @@ export const ResultsPodium: React.FC<ResultsPodiumProps> = ({
                     {renderRunnerName(runner)}
                   </span>
                 </div>
-                <span className="col-span-2 text-right text-[10px] text-zinc-400 tabular-nums">
-                  {Math.floor(runner.progressDistance)}m
+                <span className="col-span-2 text-right text-[10px] text-zinc-300 tabular-nums leading-tight flex flex-col items-end">
+                  <span>{runner.progressDistance.toFixed(1)}m</span>
+                  {rank > 1 && gapMeters > 0.05 && (
+                    <span className="text-[8px] text-zinc-500">
+                      -{gapMeters.toFixed(1)}m
+                    </span>
+                  )}
                 </span>
                 <span className="col-span-2 text-right text-[10px] text-zinc-300 tabular-nums">
                   {formatMoney(rBet)}
@@ -1196,6 +1334,100 @@ export const ResultsPodium: React.FC<ResultsPodiumProps> = ({
             ))}
           </div>
         </div>
+
+        {/* Recordes Pessoais & Medalhas de Domínio */}
+        {personalRecordsUpdate && !isSpectator && (() => {
+          const { records, newBestDistance, newBestCombo, newlyUnlockedMedals } =
+            personalRecordsUpdate;
+          const isNewAny = newBestDistance || newBestCombo || newlyUnlockedMedals.length > 0;
+          const medalMeta: Array<{ id: MasteryMedalId; icon: string; pt: string; es: string; fr: string; en: string }> = [
+            { id: 'sprinter', icon: '🏃', pt: '500m+', es: '500m+', fr: '500m+', en: '500m+' },
+            { id: 'acrobat', icon: '🔥', pt: 'Combo 5x', es: 'Combo 5x', fr: 'Combo 5x', en: '5x Combo' },
+            { id: 'crown', icon: '👑', pt: '3 Vitórias', es: '3 Victorias', fr: '3 Victoires', en: '3 Wins' },
+            { id: 'clean', icon: '🛡️', pt: 'Sem Tropeços', es: 'Sin Fallos', fr: 'Sans Faute', en: 'Clean Run' },
+            { id: 'weatherMaster', icon: '🌦️', pt: '4 Climas', es: '4 Climas', fr: '4 Climats', en: '4 Weathers' },
+          ];
+          const recLabels =
+            langCode === 'pt'
+              ? { title: 'Recordes Pessoais', newTag: 'Novo recorde!', dist: 'Melhor', combo: 'Combo', wins: 'Vitórias', races: 'Corridas' }
+              : langCode === 'es'
+              ? { title: 'Récords Personales', newTag: '¡Nuevo récord!', dist: 'Mejor', combo: 'Combo', wins: 'Victorias', races: 'Carreras' }
+              : langCode === 'fr'
+              ? { title: 'Records Personnels', newTag: 'Nouveau record !', dist: 'Meilleur', combo: 'Combo', wins: 'Victoires', races: 'Courses' }
+              : { title: 'Personal Records', newTag: 'New record!', dist: 'Best', combo: 'Combo', wins: 'Wins', races: 'Races' };
+
+          return (
+            <div
+              data-testid="personal-records-card"
+              className={`game-subplate rounded-2xl p-3 flex flex-col gap-2 font-mono border ${
+                isNewAny ? 'border-amber-400/70' : 'border-zinc-700/80'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2 px-1">
+                <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-amber-300">
+                  <Award size={13} className="shrink-0" />
+                  <span>{recLabels.title}</span>
+                </div>
+                {isNewAny && (
+                  <span
+                    data-testid="new-personal-record-badge"
+                    className="text-[9px] font-black text-emerald-300 uppercase"
+                  >
+                    ★ {recLabels.newTag}
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-4 gap-1.5 text-center">
+                <div className={`rounded-xl px-1.5 py-1.5 border ${newBestDistance ? 'bg-amber-500/15 border-amber-400/70' : 'bg-zinc-950/60 border-zinc-800'}`}>
+                  <div className="text-[11px] font-black text-zinc-100 tabular-nums">{records.bestDistance.toFixed(1)}m</div>
+                  <div className="text-[8px] text-zinc-400 uppercase">{recLabels.dist}</div>
+                </div>
+                <div className={`rounded-xl px-1.5 py-1.5 border ${newBestCombo ? 'bg-emerald-500/15 border-emerald-400/70' : 'bg-zinc-950/60 border-zinc-800'}`}>
+                  <div className="text-[11px] font-black text-zinc-100 tabular-nums">{records.bestCombo}x</div>
+                  <div className="text-[8px] text-zinc-400 uppercase">{recLabels.combo}</div>
+                </div>
+                <div className="rounded-xl px-1.5 py-1.5 border bg-zinc-950/60 border-zinc-800">
+                  <div className="text-[11px] font-black text-amber-300 tabular-nums">{records.totalWins}</div>
+                  <div className="text-[8px] text-zinc-400 uppercase">{recLabels.wins}</div>
+                </div>
+                <div className="rounded-xl px-1.5 py-1.5 border bg-zinc-950/60 border-zinc-800">
+                  <div className="text-[11px] font-black text-zinc-200 tabular-nums">{records.totalRaces}</div>
+                  <div className="text-[8px] text-zinc-400 uppercase">{recLabels.races}</div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-5 gap-1">
+                {medalMeta.map((m) => {
+                  const unlocked = records.unlockedMedals.includes(m.id);
+                  const justUnlocked = newlyUnlockedMedals.includes(m.id);
+                  const label = langCode === 'pt' ? m.pt : langCode === 'es' ? m.es : langCode === 'fr' ? m.fr : m.en;
+                  return (
+                    <div
+                      key={m.id}
+                      data-testid={`mastery-medal-${m.id}`}
+                      data-unlocked={unlocked ? 'true' : 'false'}
+                      className={`rounded-xl px-1 py-1.5 border flex flex-col items-center justify-center gap-0.5 text-center ${
+                        justUnlocked
+                          ? 'bg-amber-500/20 border-amber-300 text-amber-100'
+                          : unlocked
+                          ? 'bg-emerald-950/45 border-emerald-500/50 text-emerald-100'
+                          : 'bg-zinc-950/55 border-zinc-800 text-zinc-500 opacity-75'
+                      }`}
+                    >
+                      <span className="text-sm leading-none flex items-center gap-0.5" aria-hidden="true">
+                        {unlocked ? m.icon : <Lock size={11} className="text-zinc-500" />}
+                      </span>
+                      <span className="text-[8px] font-bold leading-tight truncate w-full">
+                        {label}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
 
         {/* Widget Análise de Desempenho com Framer Motion */}
         {performance && (
