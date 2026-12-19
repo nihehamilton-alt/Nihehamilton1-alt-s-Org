@@ -84,7 +84,6 @@ import {
 } from './utils/offlineSync';
 import { InviteOnboardingModal } from './components/InviteOnboardingModal';
 import { PerformanceAnalysisWidget } from './components/PerformanceAnalysisWidget';
-import { AiCoachPanel } from './components/AiCoachPanel';
 import { AvatarDoll } from './components/AvatarDoll';
 
 class PodiumErrorBoundary extends React.Component<
@@ -5452,17 +5451,6 @@ export default function App() {
               performance={lastPerformance}
               userRank={userRank}
               compact
-            />
-          )}
-
-          {/* Coach IA Tático com Gemini (disponível no lobby e pós-corrida) */}
-          {status === 'idle' && (
-            <AiCoachPanel
-              playerName={playerName}
-              avatarName={currentAvatar.name}
-              performance={lastPerformance}
-              userRank={userRank}
-              mode={lastPerformance ? 'post-race' : 'tactical'}
             />
           )}
 

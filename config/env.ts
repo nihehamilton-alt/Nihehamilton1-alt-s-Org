@@ -8,8 +8,6 @@ export interface ServerConfig {
   host: string;
   dataDir: string;
   dbFile: string;
-  geminiApiKey: string;
-  isAiConfigured: boolean;
   appUrl: string;
   disableHmr: boolean;
 }
@@ -63,11 +61,6 @@ export function loadServerConfig(): ServerConfig {
   const dataDir = path.resolve(rawDataDir);
   const dbFile = path.join(dataDir, 'rei-run-db.json');
 
-  const rawGeminiKey = readEnv(['GEMINI_API_KEY', 'GOOGLE_API_KEY'], '');
-  const geminiApiKey =
-    rawGeminiKey && rawGeminiKey !== 'MY_GEMINI_API_KEY' ? rawGeminiKey : '';
-  const isAiConfigured = geminiApiKey.length > 0;
-
   const rawAppUrl = readEnv(
     ['APP_URL', 'PUBLIC_URL', 'RENDER_EXTERNAL_URL', 'VERCEL_URL'],
     `http://localhost:${port}`
@@ -83,8 +76,6 @@ export function loadServerConfig(): ServerConfig {
     host,
     dataDir,
     dbFile,
-    geminiApiKey,
-    isAiConfigured,
     appUrl,
     disableHmr,
   };

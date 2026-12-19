@@ -4,7 +4,6 @@ import http from 'http';
 import fs from 'fs';
 import path from 'path';
 import { WebSocketServer, WebSocket } from 'ws';
-import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import { loadServerConfig } from './config/env.ts';
 
 interface MatchRecord {
@@ -1065,110 +1064,7 @@ async function startServer() {
       serverTime: Date.now(),
       storedMatches: db.matches.length,
       activeRooms: Object.keys(db.rooms).length,
-      aiConfigured: config.isAiConfigured,
     });
-  });
-
-  // ============================================================================
-  // 0. INTEGRAÇÃO GEMINI AI (COACH TÁTICO DO REI RUN — SERVER-SIDE)
-  // ============================================================================
-  app.post('/api/ai/coach', async (req: Request, res: Response) => {
-    try {
-      const apiKey = config.geminiApiKey;
-      if (!apiKey) {
-        res.status(503).json({
-          ok: false,
-          code: 'MISSING_API_KEY',
-          error:
-            'A chave GEMINI_API_KEY não está configurada no ambiente do servidor. Adicione-a em Settings > Secrets para ativar o Coach IA.',
-        });
-        return;
-      }
-
-      const body = (req.body || {}) as {
-        lang?: string;
-        playerName?: string;
-        avatarName?: string;
-        question?: string;
-        userRank?: number;
-        mode?: 'post-race' | 'tactical';
-        performance?: {
-          avgReactionTimeMs?: number | null;
-          bestReactionTimeMs?: number | null;
-          dodgeAccuracyPct?: number;
-          jumpAccuracyPct?: number;
-          evadedCount?: number;
-          hitCount?: number;
-          totalFaced?: number;
-        } | null;
-      };
-
-      const targetLang =
-        body.lang === 'en'
-          ? 'English'
-          : body.lang?.startsWith('es')
-          ? 'Spanish'
-          : body.lang === 'fr'
-          ? 'French'
-          : 'Portuguese (Angolan/Lusophone tone)';
-
-      const ai = new GoogleGenAI({
-        apiKey,
-        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-      });
-
-      const perfSummary = body.performance
-        ? [
-            `Posição obtida: #${body.userRank || 1} de 5`,
-            `Tempo médio de reação: ${body.performance.avgReactionTimeMs ?? 'N/A'} ms`,
-            `Melhor reflexo: ${body.performance.bestReactionTimeMs ?? 'N/A'} ms`,
-            `Precisão de desvios: ${body.performance.dodgeAccuracyPct ?? 100}%`,
-            `Precisão em saltos/manobras: ${body.performance.jumpAccuracyPct ?? 100}%`,
-            `Obstáculos desviados: ${body.performance.evadedCount ?? 0} | Impactos: ${body.performance.hitCount ?? 0}`,
-          ].join('\n')
-        : 'Sem métricas de corrida ainda (consulta pré-corrida no lobby).';
-
-      const prompt = [
-        `Jogador: ${body.playerName || 'Corredor'} | Personagem: ${body.avatarName || 'Rei Zero'}`,
-        `Idioma de resposta obrigatório: ${targetLang}`,
-        `Modo: ${body.mode || 'tactical'}`,
-        `Dados da corrida na Marginal de Luanda (5 faixas, 40s, Dash a cada 4s, salto passa a maioria dos obstáculos baixos/buracos/fios, apenas barreiras e autocarros exigem troca de faixa):`,
-        perfSummary,
-        body.question?.trim()
-          ? `Pergunta do jogador: "${body.question.trim().slice(0, 400)}"`
-          : 'Dá uma análise tática direta em 3 pontos curtos (reflexo, uso do Dash de 4s e leitura das 5 faixas) para vencer a próxima corrida.',
-      ].join('\n\n');
-
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: prompt,
-        config: {
-          systemInstruction:
-            'Você é o Coach Oficial do REI RUN (corrida de destreza de 40s em 5 faixas na Marginal de Luanda). Responda de forma objetiva, prática, energética e curta (máximo 110 palavras, com tópicos claros), focando apenas em técnica de jogo real (reação, salto/agachamento, troca de faixa para barreiras/autocarros e Dash a cada 4s). Nunca invente resultados financeiros garantidos.',
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        },
-      });
-
-      const advice = response.text?.trim();
-      if (!advice) {
-        res.status(502).json({
-          ok: false,
-          error: 'O modelo Gemini não devolveu texto de resposta.',
-        });
-        return;
-      }
-
-      res.json({
-        ok: true,
-        advice,
-        model: 'gemini-4-hydrogen',
-      });
-    } catch (err) {
-      console.error('Erro no endpoint /api/ai/coach:', err);
-      const message =
-        err instanceof Error ? err.message : 'Erro inesperado ao consultar o Coach IA.';
-      res.status(502).json({ ok: false, error: message });
-    }
   });
 
   // ============================================================================

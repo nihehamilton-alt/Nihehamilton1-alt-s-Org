@@ -13,7 +13,6 @@ import { CoronationCeremony } from './CoronationCeremony';
 import { Top1GoldenBurst } from './Top1GoldenBurst';
 import { ConfettiCannonCanvas } from './ConfettiCannonCanvas';
 import { PerformanceAnalysisWidget } from './PerformanceAnalysisWidget';
-import { AiCoachPanel } from './AiCoachPanel';
 import { useI18n } from '../contexts/I18nContext';
 import { sounds } from '../audio/soundEffects';
 import { AvatarDoll } from './AvatarDoll';
@@ -1437,20 +1436,6 @@ export const ResultsPodium: React.FC<ResultsPodiumProps> = ({
             onInteract={cancelAutoReturn}
           />
         )}
-
-        {/* Coach IA Tático com Gemini */}
-        <AiCoachPanel
-          playerName={
-            competitors.find((c) => c.isPlayer)?.name || 'Corredor'
-          }
-          avatarName={
-            competitors.find((c) => c.isPlayer)?.avatarId || 'rei-zero'
-          }
-          performance={performance}
-          userRank={userRank}
-          mode="post-race"
-          onInteract={cancelAutoReturn}
-        />
 
         <div className="game-subplate p-2.5 rounded-2xl border border-amber-500/35 flex flex-wrap items-center justify-between text-[11px] font-mono gap-2">
           <div className="flex items-center gap-2">
