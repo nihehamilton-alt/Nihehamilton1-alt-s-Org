@@ -248,11 +248,12 @@ export interface AppTranslations {
     title: string;
     completedOf: string;
     resetsMidnight: string;
-    demoBonus: string;
-    realBonus: string;
+    cosmeticOnly: string;
     claimAll: string;
     claimBtn: string;
-    addedToast: string;
+    unlockedToast: string;
+    collectionTitle: string;
+    equippedLabel: string;
   };
   languageModal: {
     title: string;

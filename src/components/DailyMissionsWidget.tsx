@@ -1,6 +1,7 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import {
+  ALL_MISSION_REWARDS,
   DAILY_MISSIONS,
   DailyMissionsState,
   getMissionProgress,
@@ -12,16 +13,16 @@ interface DailyMissionsWidgetProps {
   state: DailyMissionsState;
   onClaimReward: (missionId: string) => void;
   onClaimAllRewards?: () => void;
-  isDemo: boolean;
+  onToggleEquipCosmetic?: (rewardId: string) => void;
 }
 
 export const DailyMissionsWidget: React.FC<DailyMissionsWidgetProps> = ({
   state,
   onClaimReward,
   onClaimAllRewards,
-  isDemo,
+  onToggleEquipCosmetic,
 }) => {
-  const { lang, t, formatMoney } = useI18n();
+  const { lang, t } = useI18n();
   const [claimNotice, setClaimNotice] = React.useState<string | null>(null);
   const noticeTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -46,7 +47,10 @@ export const DailyMissionsWidget: React.FC<DailyMissionsWidgetProps> = ({
     return progress >= m.target && !state.claimedIds.includes(m.id);
   });
 
-  const totalClaimableKz = claimableMissions.reduce((sum, m) => sum + m.rewardKz, 0);
+  const unlockedRewards = ALL_MISSION_REWARDS.filter((r) =>
+    state.unlockedCosmetics.includes(r.id)
+  );
+
   const overallPercent = Math.round((completedCount / DAILY_MISSIONS.length) * 100);
 
   return (
@@ -84,8 +88,8 @@ export const DailyMissionsWidget: React.FC<DailyMissionsWidgetProps> = ({
           <span className="text-[11px] font-mono font-bold text-amber-400 tabular-nums block">
             {overallPercent}%
           </span>
-          <span className="text-[10px] text-zinc-500 block">
-            {isDemo ? t.missions.demoBonus : t.missions.realBonus}
+          <span className="text-[10px] text-zinc-400 block">
+            {t.missions.cosmeticOnly}
           </span>
         </div>
       </div>
@@ -100,20 +104,22 @@ export const DailyMissionsWidget: React.FC<DailyMissionsWidgetProps> = ({
         />
       </div>
 
-      {/* Botão de Resgate em Lote quando há 2 ou mais recompensas prontas */}
+      {/* Botão de Resgate em Lote quando há 2 ou mais recompensas cosméticas prontas */}
       {claimableMissions.length >= 2 && onClaimAllRewards && (
         <button
           type="button"
           onClick={() => {
             onClaimAllRewards();
-            showClaimToast(`+${formatMoney(totalClaimableKz)} ${t.missions.addedToast}`);
+            showClaimToast(
+              `${claimableMissions.length}× ${t.missions.unlockedToast}`
+            );
           }}
           className="w-full min-h-[40px] px-3 py-2 rounded-xl game-btn-gold font-black text-xs uppercase tracking-wider cursor-pointer flex items-center justify-between"
         >
           <span>
             {t.missions.claimAll} ({claimableMissions.length})
           </span>
-          <span className="font-mono">+{formatMoney(totalClaimableKz)}</span>
+          <span className="font-mono">✨ {t.missions.cosmeticOnly}</span>
         </button>
       )}
 
@@ -131,7 +137,7 @@ export const DailyMissionsWidget: React.FC<DailyMissionsWidgetProps> = ({
             <li
               key={mission.id}
               className={`py-3 first:pt-1 last:pb-0 flex flex-col gap-2 transition-opacity ${
-                isClaimed ? 'opacity-60' : 'opacity-100'
+                isClaimed ? 'opacity-70' : 'opacity-100'
               }`}
             >
               <div className="flex items-center justify-between gap-3">
@@ -151,26 +157,39 @@ export const DailyMissionsWidget: React.FC<DailyMissionsWidgetProps> = ({
                   </div>
                 </div>
 
-                {/* Ação ou Recompensa */}
+                {/* Ação ou Recompensa Cosmética */}
                 <div className="shrink-0 flex items-center">
                   {isReadyToClaim ? (
                     <button
                       type="button"
                       onClick={() => {
                         onClaimReward(mission.id);
-                        showClaimToast(`+${formatMoney(mission.rewardKz)} ${t.missions.addedToast}`);
+                        showClaimToast(
+                          `${mission.reward.icon} ${locMission.rewardLabel} ${t.missions.unlockedToast}`
+                        );
                       }}
-                      className="min-h-[40px] px-3.5 py-1.5 rounded-xl game-btn-gold font-black text-xs font-mono cursor-pointer"
+                      className="min-h-[40px] px-3 py-1.5 rounded-xl game-btn-gold font-black text-[11px] cursor-pointer flex items-center gap-1.5"
                     >
-                      {t.missions.claimBtn} +{formatMoney(mission.rewardKz)}
+                      <span aria-hidden="true">{mission.reward.icon}</span>
+                      <span>{t.missions.claimBtn}</span>
                     </button>
                   ) : isClaimed ? (
-                    <span className="text-xs font-mono font-bold text-emerald-400">
-                      ✓ +{formatMoney(mission.rewardKz)}
+                    <span className="text-[11px] font-mono font-bold text-emerald-400 flex items-center gap-1">
+                      <span>✓</span>
+                      <span aria-hidden="true">{mission.reward.icon}</span>
+                      <span className="hidden sm:inline max-w-[130px] truncate">
+                        {locMission.rewardLabel}
+                      </span>
                     </span>
                   ) : (
-                    <span className="text-xs font-mono font-bold text-amber-400 tabular-nums">
-                      +{formatMoney(mission.rewardKz)}
+                    <span
+                      className={`text-[10px] font-mono font-bold px-2 py-1 rounded-lg border flex items-center gap-1 ${mission.reward.accentClass}`}
+                      title={locMission.rewardLabel}
+                    >
+                      <span aria-hidden="true">{mission.reward.icon}</span>
+                      <span className="hidden sm:inline max-w-[125px] truncate">
+                        {locMission.rewardLabel}
+                      </span>
                     </span>
                   )}
                 </div>
@@ -198,6 +217,49 @@ export const DailyMissionsWidget: React.FC<DailyMissionsWidgetProps> = ({
           );
         })}
       </ul>
+
+      {/* Coleção Cosmética Desbloqueada (zero dinheiro real) */}
+      {unlockedRewards.length > 0 && (
+        <div className="pt-2.5 border-t border-white/10 flex flex-col gap-2">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-400">
+              {t.missions.collectionTitle}
+            </span>
+            <span className="text-[10px] font-mono text-amber-400 tabular-nums">
+              {unlockedRewards.length}/{ALL_MISSION_REWARDS.length}
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {unlockedRewards.map((reward) => {
+              const ownerMission = DAILY_MISSIONS.find((m) => m.reward.id === reward.id);
+              const label = ownerMission
+                ? getLocalizedMission(ownerMission.id, lang).rewardLabel
+                : reward.label;
+              const isEquipped = state.equippedCosmeticId === reward.id;
+              return (
+                <button
+                  key={reward.id}
+                  type="button"
+                  onClick={() => onToggleEquipCosmetic?.(reward.id)}
+                  className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                    isEquipped
+                      ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                      : 'game-subplate border-white/15 text-zinc-300 hover:border-amber-400/50'
+                  }`}
+                >
+                  <span aria-hidden="true">{reward.icon}</span>
+                  <span className="truncate max-w-[160px]">{label}</span>
+                  {isEquipped && (
+                    <span className="text-[9px] font-mono uppercase text-amber-300">
+                      · {t.missions.equippedLabel}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </section>
   );
 };

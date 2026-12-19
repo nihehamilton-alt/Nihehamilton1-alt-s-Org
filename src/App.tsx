@@ -296,7 +296,12 @@ export default function App() {
     const checkMidnightReset = () => {
       const todayKey = getLocalDateKey();
       setDailyMissionsState((prev) =>
-        prev.dateKey === todayKey ? prev : createFreshDailyMissionsState(todayKey)
+        prev.dateKey === todayKey
+          ? prev
+          : createFreshDailyMissionsState(todayKey, {
+              unlockedCosmetics: prev.unlockedCosmetics,
+              equippedCosmeticId: prev.equippedCosmeticId,
+            })
       );
     };
     const interval = setInterval(checkMidnightReset, 60_000);
@@ -1739,7 +1744,12 @@ export default function App() {
       setDailyMissionsState((prev) => {
         const todayKey = getLocalDateKey();
         const base =
-          prev.dateKey === todayKey ? prev : createFreshDailyMissionsState(todayKey);
+          prev.dateKey === todayKey
+            ? prev
+            : createFreshDailyMissionsState(todayKey, {
+                unlockedCosmetics: prev.unlockedCosmetics,
+                equippedCosmeticId: prev.equippedCosmeticId,
+              });
         return {
           ...base,
           stats: {
@@ -2459,7 +2469,12 @@ export default function App() {
     setDailyMissionsState((prev) => {
       const todayKey = getLocalDateKey();
       const base =
-        prev.dateKey === todayKey ? prev : createFreshDailyMissionsState(todayKey);
+        prev.dateKey === todayKey
+          ? prev
+          : createFreshDailyMissionsState(todayKey, {
+              unlockedCosmetics: prev.unlockedCosmetics,
+              equippedCosmeticId: prev.equippedCosmeticId,
+            });
       return {
         ...base,
         stats: {
@@ -2609,19 +2624,26 @@ export default function App() {
       const base =
         dailyMissionsState.dateKey === todayKey
           ? dailyMissionsState
-          : createFreshDailyMissionsState(todayKey);
+          : createFreshDailyMissionsState(todayKey, {
+              unlockedCosmetics: dailyMissionsState.unlockedCosmetics,
+              equippedCosmeticId: dailyMissionsState.equippedCosmeticId,
+            });
 
       const progress = getMissionProgress(mission, base.stats);
       if (progress < mission.target || base.claimedIds.includes(missionId)) return;
 
       sounds.playCoin();
-      setBalance((prev) => prev + mission.rewardKz);
+      const unlockedCosmetics = Array.from(
+        new Set([...base.unlockedCosmetics, mission.reward.id])
+      );
       setDailyMissionsState({
         ...base,
         claimedIds: [...base.claimedIds, missionId],
+        unlockedCosmetics,
+        equippedCosmeticId: base.equippedCosmeticId ?? mission.reward.id,
       });
     },
-    [dailyMissionsState, setBalance]
+    [dailyMissionsState]
   );
 
   const handleClaimAllDailyMissions = useCallback(() => {
@@ -2629,7 +2651,10 @@ export default function App() {
     const base =
       dailyMissionsState.dateKey === todayKey
         ? dailyMissionsState
-        : createFreshDailyMissionsState(todayKey);
+        : createFreshDailyMissionsState(todayKey, {
+            unlockedCosmetics: dailyMissionsState.unlockedCosmetics,
+            equippedCosmeticId: dailyMissionsState.equippedCosmeticId,
+          });
 
     const ready = DAILY_MISSIONS.filter((m) => {
       const progress = getMissionProgress(m, base.stats);
@@ -2637,14 +2662,28 @@ export default function App() {
     });
     if (ready.length === 0) return;
 
-    const totalReward = ready.reduce((sum, m) => sum + m.rewardKz, 0);
     sounds.playCoin();
-    setBalance((prev) => prev + totalReward);
+    const newRewardIds = ready.map((m) => m.reward.id);
+    const unlockedCosmetics = Array.from(
+      new Set([...base.unlockedCosmetics, ...newRewardIds])
+    );
     setDailyMissionsState({
       ...base,
       claimedIds: [...base.claimedIds, ...ready.map((m) => m.id)],
+      unlockedCosmetics,
+      equippedCosmeticId: base.equippedCosmeticId ?? newRewardIds[0] ?? null,
     });
-  }, [dailyMissionsState, setBalance]);
+  }, [dailyMissionsState]);
+
+  const handleToggleEquipCosmetic = useCallback((rewardId: string) => {
+    setDailyMissionsState((prev) => {
+      if (!prev.unlockedCosmetics.includes(rewardId)) return prev;
+      return {
+        ...prev,
+        equippedCosmeticId: prev.equippedCosmeticId === rewardId ? null : rewardId,
+      };
+    });
+  }, []);
 
   // Ajusta a lista de corredores para respeitar o limite exato da sala (2, 3, 4 ou 5 jogadores)
   const fitCompetitorsToCapacity = useCallback(
@@ -5427,12 +5466,12 @@ export default function App() {
             />
           )}
 
-          {/* Widget de Missões Diárias */}
+          {/* Widget de Missões Diárias (recompensas cosméticas apenas) */}
           <DailyMissionsWidget
             state={dailyMissionsState}
             onClaimReward={handleClaimDailyMission}
             onClaimAllRewards={handleClaimAllDailyMissions}
-            isDemo={isDemo}
+            onToggleEquipCosmetic={handleToggleEquipCosmetic}
           />
 
           {/* Histórico Verificado de Partidas & Prémios */}

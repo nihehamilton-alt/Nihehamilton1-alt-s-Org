@@ -1080,7 +1080,7 @@ async function startServer() {
           ok: false,
           code: 'MISSING_API_KEY',
           error:
-            'A chave GEMINI_API_KEY não está configurada no ambiente do servidor. Configure-a para ativar o Coach IA.',
+            'A chave GEMINI_API_KEY não está configurada no ambiente do servidor. Adicione-a em Settings > Secrets para ativar o Coach IA.',
         });
         return;
       }
@@ -1112,7 +1112,10 @@ async function startServer() {
           ? 'French'
           : 'Portuguese (Angolan/Lusophone tone)';
 
-      const ai = new GoogleGenAI({ apiKey });
+      const ai = new GoogleGenAI({
+        apiKey,
+        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+      });
 
       const perfSummary = body.performance
         ? [
