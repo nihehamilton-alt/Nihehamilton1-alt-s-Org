@@ -2780,6 +2780,7 @@ export default function App() {
       action: 'running',
       jumpY: 0,
       isBot: false,
+      isRemoteHuman: false,
       isPlayer: false,
       stumbling: false,
       finished: false,
@@ -3824,6 +3825,18 @@ export default function App() {
           for (const remoteFriend of humanCompetitors) {
             if (combined.length >= serverMax) break;
             combined.push(remoteFriend);
+          }
+          // Mantém amigos simulados localmente apenas quando não há outros humanos reais online
+          if (remoteOthers.length === 0) {
+            const simulatedFriends = prev.filter(
+              (c) => !c.isPlayer && c.id.startsWith('friend-')
+            );
+            for (const simFriend of simulatedFriends) {
+              if (combined.length >= serverMax) break;
+              if (!combined.some((c) => c.id === simFriend.id)) {
+                combined.push({ ...simFriend, isRemoteHuman: false });
+              }
+            }
           }
           const shouldIncludeBots =
             room.fillWithBots ?? (cfg.fillWithBots || (serverAccess || cfg.accessMode) === 'random');

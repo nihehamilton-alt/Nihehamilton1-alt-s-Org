@@ -164,6 +164,19 @@ export interface Competitor {
   rematchReady?: boolean;
 }
 
+/**
+ * Verdadeiro apenas para jogadores humanos reais ligados por rede/WebSocket.
+ * Bots locais (isBot: true) e amigos simulados para teste (id "friend-*")
+ * devolvem false e executam a IA ordenada de corrida/desvio local.
+ */
+export function isRealRemoteHuman(
+  c: Pick<Competitor, 'id' | 'isPlayer' | 'isBot' | 'isRemoteHuman'>
+): boolean {
+  if (c.isPlayer) return false;
+  if (typeof c.id === 'string' && c.id.startsWith('friend-')) return false;
+  return Boolean(c.isRemoteHuman) || !c.isBot;
+}
+
 export interface RemoteRunnerSnapshot {
   playerId: string;
   progressDistance: number;

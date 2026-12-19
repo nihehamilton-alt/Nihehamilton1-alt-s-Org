@@ -18,6 +18,7 @@ import {
   WeatherState,
   RaceEmoteEvent,
   RaceThemeKind,
+  isRealRemoteHuman,
 } from '../types/game';
 import { getEmoteGlyph } from './QuickEmoteBar';
 import {
@@ -402,6 +403,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
         decisionCooldown: number;
         laneChangeCooldown: number;
         hitObstacleIds: Set<number>;
+        evaluatedObstacleIds: Set<number>;
         basePace: number;
       }
     >
@@ -577,10 +579,10 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       setManeuverCombo(0);
       setActivePowerUpNotice(null);
 
-      // Reinicia estado de ritmo e colisões apenas dos bots (jogadores humanos reais nunca usam IA)
+      // Reinicia estado de ritmo e colisões para bots e amigos simulados locais (jogadores humanos reais nunca usam IA)
       botRuntimeRef.current.clear();
       competitors.forEach((c) => {
-        if (!c.isPlayer && c.isBot && !c.isRemoteHuman) {
+        if (!c.isPlayer && !isRealRemoteHuman(c)) {
           botRuntimeRef.current.set(c.id, {
             stumbleTimer: 0,
             slideTimer: 0,
@@ -588,6 +590,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
             decisionCooldown: 0,
             laneChangeCooldown: 0,
             hitObstacleIds: new Set<number>(),
+            evaluatedObstacleIds: new Set<number>(),
             basePace: 1.0,
           });
         }
@@ -1286,7 +1289,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                 });
               }
             }
-          } else if (!comp.isBot || comp.isRemoteHuman) {
+          } else if (isRealRemoteHuman(comp)) {
             // Jogador humano real controlado remotamente em tempo real — nunca usa IA ou movimentos inventados
             const snap = remoteMap?.get(comp.id);
             const nowWallMs = Date.now();
@@ -1357,7 +1360,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
               comp.stumbling = false;
               enforceCompetitorLaneBoundary(comp);
             }
-          } else if (comp.isBot && !comp.isRemoteHuman) {
+          } else {
+            // Bot local OU amigo simulado para teste (sem jogador humano real online neste slot)
             let bot = botRuntimeRef.current.get(comp.id);
             if (!bot) {
               bot = {
@@ -1367,6 +1371,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                 decisionCooldown: 0,
                 laneChangeCooldown: 0,
                 hitObstacleIds: new Set<number>(),
+                evaluatedObstacleIds: new Set<number>(),
                 basePace: 1.0,
               };
               botRuntimeRef.current.set(comp.id, bot);
@@ -1382,27 +1387,45 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
               }
             }
 
-            // Posição visual partilhada 2D/3D do bot na pista para colisão e esquiva real
+            // Posição visual partilhada 2D/3D do rival local na pista para colisão e esquiva ordenada
             const distDelta = comp.progressDistance - s.playerDistance;
             const compScreenY = computeCompetitorScreenY(distDelta);
 
-            // Reação ágil do bot diante de obstáculos reais na sua faixa
+            // IA ordenada: avalia o obstáculo MAIS PRÓXIMO na faixa uma única vez (sem ziguezague caótico)
             if (bot.decisionCooldown <= 0 && bot.stumbleTimer <= 0) {
-              const ahead = s.obstacles.find(
-                (o) =>
-                  o.lane === comp.targetLane &&
-                  o.y > compScreenY - 220 &&
-                  o.y < compScreenY - 25
-              );
-              if (ahead) {
-                bot.decisionCooldown = 0.24;
-                if (Math.random() < 0.72) {
-                  const mustDodge =
-                    ahead.type === 'barrier' || ahead.obstacleId === 'candongueiro-parado';
+              let ahead: Obstacle | null = null;
+              let closestAheadY = -Infinity;
+              for (const o of s.obstacles) {
+                if (o.lane !== comp.targetLane) continue;
+                if (o.y <= compScreenY - 255 || o.y >= compScreenY - 12) continue;
+                if (o.y > closestAheadY) {
+                  closestAheadY = o.y;
+                  ahead = o;
+                }
+              }
+
+              if (ahead && !bot.evaluatedObstacleIds.has(ahead.id)) {
+                bot.evaluatedObstacleIds.add(ahead.id);
+                if (bot.evaluatedObstacleIds.size > 80) {
+                  const activeIds = new Set(s.obstacles.map((o) => o.id));
+                  for (const id of bot.evaluatedObstacleIds) {
+                    if (!activeIds.has(id)) bot.evaluatedObstacleIds.delete(id);
+                  }
+                }
+                bot.decisionCooldown = 0.28;
+
+                const mustDodge =
+                  ahead.type === 'barrier' || ahead.obstacleId === 'candongueiro-parado';
+                // Alta destreza (88%) para desviar de forma realista sem parecer invencível nem parado
+                const willReact = mustDodge ? Math.random() < 0.92 : Math.random() < 0.86;
+
+                if (willReact) {
                   if (!mustDodge && ahead.obstacleId === 'fios-caidos') {
-                    bot.slideTimer = 0.55;
+                    // Agacha de forma limpa sob fios caídos
+                    bot.slideTimer = 0.58;
                     comp.action = 'sliding';
                   } else if (!mustDodge && (!comp.jumpY || comp.jumpY === 0)) {
+                    // Salta obstáculos baixos sem trocar de faixa desnecessariamente
                     bot.jumpVelocity = JUMP_INITIAL_VELOCITY;
                     comp.jumpY = 0.01;
                     comp.action = 'jumping';
@@ -1415,34 +1438,39 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                         });
                       }
                     }
-                  } else if (bot.laneChangeCooldown <= 0) {
-                    const adjOptions: Lane[] = [];
-                    if (comp.targetLane > 0) adjOptions.push((comp.targetLane - 1) as Lane);
-                    if (comp.targetLane < 4) adjOptions.push((comp.targetLane + 1) as Lane);
-                    const clearOptions = adjOptions.filter(
-                      (candLane) =>
-                        !s.obstacles.some(
-                          (o) => o.lane === candLane && Math.abs(o.y - ahead.y) < 150
-                        )
-                    );
-                    const pool = clearOptions.length > 0 ? clearOptions : adjOptions;
-                    const unoccupied = pool.filter(
-                      (candLane) =>
-                        !s.competitorsList.some(
-                          (other) => other.id !== comp.id && other.targetLane === candLane
-                        )
-                    );
-                    const finalPool = unoccupied.length > 0 ? unoccupied : pool;
-                    if (finalPool.length > 0) {
-                      comp.targetLane = finalPool[Math.floor(Math.random() * finalPool.length)];
-                      bot.laneChangeCooldown = 0.75;
+                  } else if (mustDodge && bot.laneChangeCooldown <= 0) {
+                    // Troca de faixa apenas quando bloqueado (barreira / candongueiro), escolhendo a faixa livre mais próxima
+                    const candidateLanes: Lane[] = [];
+                    if (comp.targetLane > 0) candidateLanes.push((comp.targetLane - 1) as Lane);
+                    if (comp.targetLane < 4) candidateLanes.push((comp.targetLane + 1) as Lane);
+
+                    const scoreLane = (candLane: Lane): number => {
+                      const blocked = s.obstacles.some(
+                        (o) => o.lane === candLane && Math.abs(o.y - ahead.y) < 220
+                      );
+                      const occupied = s.competitorsList.some(
+                        (other) => other.id !== comp.id && other.targetLane === candLane
+                      );
+                      let score = 0;
+                      if (!blocked) score += 100;
+                      if (!occupied) score += 25;
+                      // Desempate estável: prefere faixas centrais em vez de extremos da pista
+                      score -= Math.abs(candLane - 2) * 3;
+                      return score;
+                    };
+
+                    candidateLanes.sort((a, b) => scoreLane(b) - scoreLane(a));
+                    const bestLane = candidateLanes[0];
+                    if (bestLane !== undefined) {
+                      comp.targetLane = bestLane;
+                      bot.laneChangeCooldown = 1.25;
                     }
                   }
                 }
               }
             }
 
-            // Garante transição lateral animada de laneX dentro das 5 faixas oficiais [0..4]
+            // Garante transição lateral fluida e ordenada de laneX dentro das 5 faixas oficiais [0..4]
             const safeTargetLane = clampLaneIndex(comp.targetLane ?? comp.lane);
             comp.targetLane = safeTargetLane;
             const targetX = LANE_CENTERS[safeTargetLane];
@@ -1454,7 +1482,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
               comp.laneX = targetX;
               comp.lane = safeTargetLane;
             } else {
-              const botLaneLerp = 1 - Math.exp(-14 * dt);
+              const botLaneLerp = 1 - Math.exp(-10.5 * dt);
               comp.laneX = currX + (targetX - currX) * botLaneLerp;
               if (Math.abs(targetX - comp.laneX) < 0.75) {
                 comp.laneX = targetX;
@@ -2565,10 +2593,11 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
               ctx.restore();
             }
 
-            const isStaleRemote = !comp.isBot && (comp.connected === false || Boolean(comp.signalStale));
+            const isRemoteComp = isRealRemoteHuman(comp);
+            const isStaleRemote = isRemoteComp && (comp.connected === false || Boolean(comp.signalStale));
             const baseCompLabel = comp.stumbling
               ? tRef.current.canvas.botSlowLabel
-              : `${isFollowedTarget ? '👻 ' : isStaleRemote ? '⏳ ' : !comp.isBot ? '🟢 ' : ''}${comp.name.slice(0, 11)}${
+              : `${isFollowedTarget ? '👻 ' : isStaleRemote ? '⏳ ' : isRemoteComp ? '🟢 ' : ''}${comp.name.slice(0, 11)}${
                   actionGlyph ? ` ${actionGlyph}` : ''
                 }`;
 
@@ -3038,7 +3067,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
               Math.min(1, (laneCenterX - LANE_CENTERS[0]) / Math.max(1, LANE_CENTERS[4] - LANE_CENTERS[0]))
             );
             const leftPct = 10 + normalizedLaneRatio * 80;
-            const isRemoteLive = !runner.isBot && !runner.isPlayer && !runner.id.startsWith('friend-');
+            const isRemoteLive = isRealRemoteHuman(runner);
             const isRemoteOfflineOrStale =
               isRemoteLive && (runner.connected === false || Boolean(runner.signalStale));
             const signalLabel =
@@ -3134,7 +3163,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                   : runner.action === 'sliding'
                   ? mpStrings.actionSliding
                   : mpStrings.actionRunning;
-                const isRemoteLive = !runner.isBot && !runner.isPlayer && !runner.id.startsWith('friend-');
+                const isRemoteLive = isRealRemoteHuman(runner);
                 const isRemoteStale =
                   isRemoteLive && (runner.connected === false || Boolean(runner.signalStale));
                 const remoteSignalText =

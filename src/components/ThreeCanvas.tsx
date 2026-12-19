@@ -2004,7 +2004,10 @@ export const ThreeCanvas: React.FC<ThreeCanvasProps> = (props) => {
         const shadowScale = Math.max(0.42, 1.0 - jumpOffset * 0.24);
         rig.shadow.scale.setScalar(shadowScale);
 
-        const isRemoteHumanRunner = !isUser && (!comp.isBot || Boolean(comp.isRemoteHuman));
+        const isRemoteHumanRunner =
+          !isUser &&
+          !comp.id.startsWith('friend-') &&
+          (Boolean(comp.isRemoteHuman) || !comp.isBot);
         if (isRemoteHumanRunner && isRunning) {
           if (Math.abs((comp.progressDistance || 0) - rig.lastProgressDist) > 0.015) {
             rig.lastProgressDist = comp.progressDistance || 0;
